@@ -1,0 +1,324 @@
+import { Theme } from "theme.slint";
+import { VlcConeIcon, IconGlyph } from "icons.slint";
+import { IconBtn } from "controls.slint";
+
+export component TitleBar inherits Rectangle {
+    in property <string> media-title: "VLC Media Player";
+    in property <string> active-folder: "Videos";
+    in property <bool> sidebar-open: true;
+    in property <bool> in-player: false;
+    in property <bool> is-maximized: false;
+    in property <bool> is-fullscreen: false;
+    out property <bool> top-bar-hovered: (is-fullscreen && bg-ta.has-hover) || menu-ta.has-hover || sidebar-ta.has-hover || (in-player && active-folder != "" && folder-ta.has-hover) || min-ta.has-hover || max-ta.has-hover || fs-ta.has-hover || close-ta.has-hover;
+
+    callback toggle-menu();
+    callback toggle-sidebar();
+    callback open-folder-view();
+    callback minimize-window();
+    callback maximize-window();
+    callback toggle-fullscreen();
+    callback close-window();
+
+    height: 38px;
+    background: Theme.bg-surface;
+
+    // Bottom 1px hairline
+    Rectangle {
+        y: parent.height - 1px;
+        width: parent.width;
+        height: 1px;
+        background: Theme.divider;
+    }
+
+    // Hover catcher behind controls in fullscreen
+    bg-ta := TouchArea {
+        width: parent.width;
+        height: parent.height;
+    }
+
+    // Draggable background region (disabled in fullscreen, inset below 6px resize border when windowed)
+    if !is-fullscreen : WindowMoveArea {
+        x: 0px;
+        y: is-maximized ? 0px : 6px;
+        width: parent.width;
+        height: parent.height - (is-maximized ? 0px : 6px);
+    }
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 6px;
+        spacing: 6px;
+        alignment: space-between;
+
+        // Left controls: Cone + ... + Sidebar + Location pill
+        HorizontalLayout {
+            horizontal-stretch: 0;
+            spacing: 4px;
+            alignment: start;
+
+            Rectangle {
+                width: 28px;
+                height: 38px;
+                VlcConeIcon {
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    size: 18px;
+                }
+            }
+
+            Rectangle {
+                width: 30px;
+                height: 38px;
+                menu-ta := TouchArea {
+                    width: parent.width;
+                    height: parent.height;
+                    mouse-cursor: pointer;
+                    clicked => { root.toggle-menu(); }
+                }
+                Rectangle {
+                    y: 4px;
+                    width: 30px;
+                    height: 30px;
+                    border-radius: 6px;
+                    background: menu-ta.pressed ? Theme.bg-hover : (menu-ta.has-hover ? Theme.bg-elevated : transparent);
+                    IconGlyph {
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        name: "more";
+                        size: 16px;
+                        color: menu-ta.has-hover ? Theme.fg-primary : Theme.fg-secondary;
+                    }
+                }
+            }
+
+            Rectangle {
+                width: 30px;
+                height: 38px;
+                sidebar-ta := TouchArea {
+                    width: parent.width;
+                    height: parent.height;
+                    mouse-cursor: pointer;
+                    clicked => { root.toggle-sidebar(); }
+                }
+                Rectangle {
+                    y: 4px;
+                    width: 30px;
+                    height: 30px;
+                    border-radius: 6px;
+                    background: sidebar-ta.pressed ? Theme.bg-hover : (sidebar-open ? (sidebar-ta.has-hover ? Theme.accent.with-alpha(0.32) : Theme.accent-dim) : (sidebar-ta.has-hover ? Theme.bg-elevated : transparent));
+                    IconGlyph {
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        name: "sidebar";
+                        size: 15px;
+                        color: sidebar-open ? Theme.accent : (sidebar-ta.has-hover ? Theme.fg-primary : Theme.fg-secondary);
+                    }
+                }
+            }
+
+            Rectangle {
+                visible: in-player && active-folder != "";
+                height: 38px;
+                width: self.visible ? Math.min(folder-pill-text.preferred-width + 52px, Math.max(110px, Math.min(220px, root.width * 0.2))) : 0px;
+                clip: true;
+
+                folder-ta := TouchArea {
+                    x: 4px;
+                    y: 0px;
+                    width: parent.width - 4px;
+                    height: parent.height;
+                    enabled: in-player && active-folder != "";
+                    mouse-cursor: pointer;
+                    clicked => { root.open-folder-view(); }
+                }
+
+                Rectangle {
+                    x: 0px;
+                    y: 10px;
+                    width: 1px;
+                    height: 18px;
+                    background: Theme.divider;
+                }
+
+                Rectangle {
+                    x: 6px;
+                    y: 6px;
+                    width: parent.width - 8px;
+                    height: 26px;
+                    border-radius: 5px;
+                    background: folder-ta.has-hover ? Theme.bg-elevated : transparent;
+                    clip: true;
+
+                    HorizontalLayout {
+                        x: 0px;
+                        y: 0px;
+                        width: parent.width;
+                        height: parent.height;
+                        padding-left: 8px;
+                        padding-right: 8px;
+                        spacing: 6px;
+
+                        Rectangle {
+                            horizontal-stretch: 0;
+                            width: 14px;
+                            height: 26px;
+                            IconGlyph {
+                                y: 6px;
+                                name: "folder";
+                                size: 14px;
+                                color: folder-ta.has-hover ? Theme.fg-primary : Theme.fg-secondary;
+                            }
+                        }
+
+                        folder-pill-text := Text {
+                            horizontal-stretch: 1;
+                            min-width: 0px;
+                            text: active-folder;
+                            font-size: 12px;
+                            color: folder-ta.has-hover ? Theme.fg-primary : Theme.fg-secondary;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                    }
+                }
+            }
+        }
+
+        // Centered Media Title (inside draggable WindowMoveArea when windowed)
+        Rectangle {
+            horizontal-stretch: 1;
+            height: 38px;
+
+            Text {
+                width: parent.width;
+                height: parent.height;
+                text: media-title;
+                font-size: 12px;
+                font-weight: 500;
+                color: Theme.fg-secondary;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+
+            if !is-fullscreen : WindowMoveArea {
+                x: 0px;
+                y: is-maximized ? 0px : 6px;
+                width: parent.width;
+                height: parent.height - (is-maximized ? 0px : 6px);
+            }
+        }
+
+        // Right Window Controls: — □ ⛶ ✕
+        HorizontalLayout {
+            horizontal-stretch: 0;
+            spacing: 2px;
+            alignment: end;
+
+            Rectangle {
+                width: 34px;
+                height: 38px;
+                min-ta := TouchArea {
+                    width: parent.width;
+                    height: parent.height;
+                    mouse-cursor: pointer;
+                    clicked => { root.minimize-window(); }
+                }
+                Rectangle {
+                    x: 2px;
+                    y: 4px;
+                    width: 30px;
+                    height: 30px;
+                    border-radius: 6px;
+                    background: min-ta.pressed ? Theme.bg-hover : (min-ta.has-hover ? Theme.bg-elevated : transparent);
+                    IconGlyph {
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        name: "minimize";
+                        size: 13px;
+                        color: min-ta.has-hover ? Theme.fg-primary : Theme.fg-secondary;
+                    }
+                }
+            }
+
+            Rectangle {
+                width: 34px;
+                height: 38px;
+                max-ta := TouchArea {
+                    width: parent.width;
+                    height: parent.height;
+                    mouse-cursor: pointer;
+                    clicked => { root.maximize-window(); }
+                }
+                Rectangle {
+                    x: 2px;
+                    y: 4px;
+                    width: 30px;
+                    height: 30px;
+                    border-radius: 6px;
+                    background: max-ta.pressed ? Theme.bg-hover : (is-maximized ? (max-ta.has-hover ? Theme.accent.with-alpha(0.32) : Theme.accent-dim) : (max-ta.has-hover ? Theme.bg-elevated : transparent));
+                    IconGlyph {
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        name: "maximize";
+                        size: 12px;
+                        color: is-maximized ? Theme.accent : (max-ta.has-hover ? Theme.fg-primary : Theme.fg-secondary);
+                    }
+                }
+            }
+
+            Rectangle {
+                width: 34px;
+                height: 38px;
+                fs-ta := TouchArea {
+                    width: parent.width;
+                    height: parent.height;
+                    mouse-cursor: pointer;
+                    clicked => { root.toggle-fullscreen(); }
+                }
+                Rectangle {
+                    x: 2px;
+                    y: 4px;
+                    width: 30px;
+                    height: 30px;
+                    border-radius: 6px;
+                    background: fs-ta.pressed ? Theme.bg-hover : (is-fullscreen ? (fs-ta.has-hover ? Theme.accent.with-alpha(0.32) : Theme.accent-dim) : (fs-ta.has-hover ? Theme.bg-elevated : transparent));
+                    IconGlyph {
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        name: "fullscreen";
+                        size: 14px;
+                        color: is-fullscreen ? Theme.accent : (fs-ta.has-hover ? Theme.fg-primary : Theme.fg-secondary);
+                    }
+                }
+            }
+
+            Rectangle {
+                width: 34px;
+                height: 38px;
+                close-ta := TouchArea {
+                    width: parent.width;
+                    height: parent.height;
+                    mouse-cursor: pointer;
+                    clicked => { root.close-window(); }
+                }
+                Rectangle {
+                    x: 2px;
+                    y: 4px;
+                    width: 30px;
+                    height: 30px;
+                    border-radius: 6px;
+                    background: close-ta.pressed ? #C42B1C : (close-ta.has-hover ? #C42B1CE0 : transparent);
+
+                    IconGlyph {
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        name: "close";
+                        size: 13px;
+                        color: close-ta.has-hover ? #FFFFFF : Theme.fg-secondary;
+                    }
+                }
+            }
+        }
+    }
+}

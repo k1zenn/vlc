@@ -1,0 +1,55 @@
+export global Theme {
+    // 0 = Dark, 1 = Light, 2 = System
+    in-out property <int> mode: 0;
+    in-out property <bool> system-is-light: false;
+    in-out property <int> accent-index: 0;
+
+    out property <bool> is-light: mode == 1 || (mode == 2 && system-is-light);
+
+    // 9 Accent colors matching Figma Settings - global
+    out property <[color]> accent-palette: [
+        #D37918, // 0: VLC Orange
+        #C84333, // 1: Red
+        #B59421, // 2: Gold
+        #2C9B3A, // 3: Green
+        #2B95B4, // 4: Cyan
+        #225BB8, // 5: Blue
+        #7D3FE0, // 6: Purple
+        #D9469B, // 7: Pink
+        #9A9A9A, // 8: Neutral Gray
+    ];
+
+    out property <[color]> accent-dim-palette: [
+        #371F06,
+        #361410,
+        #32290A,
+        #0E2C12,
+        #0E2A33,
+        #0C1C36,
+        #23133D,
+        #381329,
+        #2A2A2A,
+    ];
+
+    out property <color> accent: (accent-index == 8 && is-light) ? #5A5A5A : accent-palette[Math.clamp(accent-index, 0, 8)];
+    out property <color> accent-dim: is-light ? accent.with-alpha(0.22) : accent-dim-palette[Math.clamp(accent-index, 0, 8)];
+    out property <color> accent-fg: accent-index == 8 && !is-light ? #111111 : #FFFFFF;
+
+    // Surface palette
+    out property <color> bg-base: is-light ? #DCDCDC : #090909;
+    out property <color> bg-stage: is-light ? #EBEBEB : #1E1E1E;
+    out property <color> bg-surface: is-light ? #C8C8C8 : #0E0E0E;
+    out property <color> bg-panel: is-light ? #F0F0F0 : #161616;
+    out property <color> bg-elevated: is-light ? #E2E2E2 : #1B1B1B;
+    out property <color> bg-hover: is-light ? #D3D3D3 : #242424;
+    out property <color> bg-input: is-light ? #F8F8F8 : #0A0A0A;
+    out property <color> bg-glass: is-light ? #EBEBEBE6 : #0E0E0EE8;
+
+    out property <color> divider: is-light ? #B8B8B8 : #222222;
+    out property <color> divider-bright: is-light ? #A0A0A0 : #373737;
+
+    out property <color> fg-primary: is-light ? #141414 : #E8E8E8;
+    out property <color> fg-secondary: is-light ? #444444 : #969696;
+    out property <color> fg-muted: is-light ? #6A6A6A : #6B6B6B;
+    out property <color> fg-dim: is-light ? #969696 : #404040;
+}

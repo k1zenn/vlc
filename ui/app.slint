@@ -1,0 +1,1110 @@
+import { Theme } from "theme.slint";
+import { Strings } from "i18n.slint";
+import { TitleBar } from "titlebar.slint";
+import { SideBar } from "sidebar.slint";
+import { BrowserView } from "browser.slint";
+import { PlayerView } from "player_view.slint";
+import { EffectsDrawer } from "effects_panel.slint";
+import {
+    TopDropMenu,
+    RightClickContextMenu,
+    SettingsModal,
+    CustomizePlayerModal,
+    OpenNetworkModal,
+    NewPlaylistModal,
+    KeyboardShortcutsModal,
+    OnboardingModal,
+    AboutModal,
+    ConfirmModal,
+} from "dialogs.slint";
+import {
+    MediaItemData,
+    PlaylistItemData,
+    TrackEntry,
+    ToolbarItemData,
+    BreadcrumbItem,
+    BookmarkItem,
+} from "types.slint";
+
+export { Theme, Strings, MediaItemData, PlaylistItemData, TrackEntry, ToolbarItemData, BreadcrumbItem, BookmarkItem }
+
+export component AppWindow inherits Window {
+    title: "VLC Media Player";
+    no-frame: true;
+    resize-border-width: (root.full-screen || root.maximized) ? 0px : 6px;
+    preferred-width: 1120px;
+    preferred-height: 640px;
+    min-width: 780px;
+    min-height: 500px;
+    background: Theme.bg-base;
+    forward-focus: key-scope;
+
+    init => {
+        key-scope.focus();
+    }
+
+    // Navigation & View Modes
+    in-out property <bool> in-player: true;
+    in-out property <bool> sidebar-open: true;
+    in-out property <int> compact-drawer-section: -1; // -1=closed, 1=Videos,2=Music,3=Network,4=Playlists,5=Recent
+    in-out property <bool> compact-playlist-open: false;
+    in-out property <int> active-section: 0; // 0=Home, 1=Videos, 2=Music, 3=Network, 4=Playlists, 5=Recent
+    in-out property <bool> grid-view: true;
+    in-out property <int> sort-mode: 0;
+    in-out property <string> search-query: "";
+    in-out property <bool> miniplayer-floating: true;
+    in-out property <bool> hide-ui: false;
+    in-out property <int> active-drawer-tab: -1;
+    in-out property <bool> text-input-focused: false;
+    in-out property <bool> fs-hover-top: false;
+    in-out property <bool> fs-hover-bottom: false;
+
+    // Overlays / Modals
+    in-out property <bool> show-top-menu: false;
+    in-out property <bool> show-context-menu: false;
+    in-out property <length> context-menu-x: 200px;
+    in-out property <length> context-menu-y: 200px;
+    // -1=none, 0=Settings, 1=Customize, 2=Network, 3=NewPlaylist, 4=Shortcuts, 5=Onboarding, 6=About
+    in-out property <int> active-modal: -1;
+    in-out property <int> modal-return-modal: -1;
+    in-out property <int> settings-category: 0;
+
+    // Playback State
+    in-out property <image> video-frame;
+    in-out property <bool> has-frame: false;
+    in-out property <bool> using-native-hwnd: false;
+    in-out property <bool> has-active-media: false;
+    in-out property <bool> is-playing: false;
+    in-out property <bool> is-recording: false;
+    in-out property <bool> is-audio: false;
+    in-out property <string> current-media-path: "";
+    in-out property <string> media-title: "VLC Media Player";
+    in-out property <string> media-folder: "Videos";
+    in-out property <string> media-artist: "";
+    in-out property <string> current-time-str: "00:00:00";
+    in-out property <string> total-time-str: "00:00:00";
+    in-out property <int> total-duration-ms: 0;
+    in-out property <float> progress: 0.0;
+    in-out property <float> volume: 0.8;
+    in-out property <bool> muted: false;
+    in-out property <float> playback-rate: 1.0;
+    in-out property <bool> repeat-enabled: false;
+    in-out property <bool> shuffle-enabled: false;
+    in-out property <string> vlc-version: "Initializing libVLC...";
+    in-out property <string> vlc-status: "";
+    in-out property <string> toast-text: "";
+    in-out property <string> resume-time-str: "";
+    in-out property <bool> show-resume-prompt: false;
+
+    out property <bool> native-video-visible: root.using-native-hwnd && root.has-active-media && !root.is-audio && root.active-modal < 0 && (
+        root.in-player || root.miniplayer-floating || (!root.hide-ui && root.sidebar-open)
+    );
+    out property <length> native-video-x: root.in-player
+        ? player-view.video-x
+        : (root.miniplayer-floating ? browser-view.mini-x : side-bar.mini-x);
+    out property <length> native-video-y: root.in-player
+        ? player-view.video-y
+        : (root.miniplayer-floating ? browser-view.mini-y : side-bar.mini-y);
+    out property <length> native-video-w: root.in-player
+        ? player-view.video-w
+        : (root.miniplayer-floating ? browser-view.mini-w : side-bar.mini-w);
+    out property <length> native-video-h: root.in-player
+        ? player-view.video-h
+        : (root.miniplayer-floating ? browser-view.mini-h : side-bar.mini-h);
+    out property <length> native-video-radius: root.in-player
+        ? 0px
+        : (root.miniplayer-floating ? 8px : 7px);
+    out property <bool> seek-hover-active: root.in-player && player-view.seek-hover-active;
+    out property <length> seek-hover-x: player-view.seek-hover-x;
+    out property <length> seek-hover-y: player-view.seek-hover-y;
+    out property <length> resume-pill-w: player-view.resume-w;
+    out property <length> show-ui-pill-w: player-view.show-ui-pill-w;
+    out property <length> toast-pill-w: toast-lbl.preferred-width + 28px;
+
+    // Library Models
+    in-out property <[BreadcrumbItem]> breadcrumbs: [{ label: "Home", path: "" }];
+    in-out property <[MediaItemData]> browser-items: [];
+    in-out property <[int]> browser-grid-rows: [];
+    in-out property <[MediaItemData]> compact-items: [];
+    in-out property <string> compact-title: "";
+    in-out property <bool> compact-can-back: false;
+    in-out property <[MediaItemData]> continue-watching: [];
+    in-out property <[MediaItemData]> listen-again: [];
+    in-out property <[MediaItemData]> frequent-folders: [];
+    in-out property <[MediaItemData]> queue-items: [];
+    in-out property <[BookmarkItem]> bookmarks: [];
+    in-out property <[PlaylistItemData]> playlists: [];
+    in-out property <string> selected-playlist-id: "";
+    in-out property <bool> can-go-back: false;
+    in-out property <bool> can-go-forward: false;
+
+    // Tracks & Effects
+    in-out property <[TrackEntry]> audio-tracks: [];
+    in-out property <int> current-audio-track: -1;
+    in-out property <int> audio-delay-ms: 0;
+    in-out property <[TrackEntry]> subtitle-tracks: [];
+    in-out property <int> current-sub-track: -1;
+    in-out property <int> sub-delay-ms: 0;
+    in-out property <bool> embedded-sub-format: false;
+    in-out property <string> active-crop: "Default";
+    in-out property <string> active-aspect: "Default";
+
+    in-out property <bool> eq-enabled: false;
+    in-out property <int> eq-preset-index: 0;
+    in-out property <string> eq-preset-name: "Flat";
+    in-out property <float> eq-preamp: 12.0;
+    in-out property <[float]> eq-bands: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+
+    in-out property <bool> video-adjust-enabled: false;
+    in-out property <float> vid-brightness: 1.0;
+    in-out property <float> vid-contrast: 1.0;
+    in-out property <float> vid-hue: 0.0;
+    in-out property <float> vid-saturation: 1.0;
+    in-out property <float> vid-gamma: 1.0;
+
+    // Settings / Onboarding / Toolbar
+    in-out property <[ToolbarItemData]> toolbar-items: [];
+    in-out property <[string]> media-folders: [];
+    in-out property <string> onboarding-folder: "";
+    in-out property <bool> confirm-dialogs: false;
+    in-out property <bool> auto-updates: false;
+    in-out property <bool> developer-mode: false;
+    in-out property <bool> save-log: true;
+    in-out property <string> log-level: "Errors only";
+    in-out property <bool> show-shortcut-osd: true;
+    in-out property <string> sub-autodetect: "Contains movie name";
+    in-out property <string> language: "English";
+    in property <[bool]> settings-cat-visible: [true, true, true, true, true, true, true, true, true, true, true, true, true];
+    in-out property <bool> save-history: true;
+    in-out property <bool> start-in-player: false;
+    in-out property <bool> default-miniplayer-floating: true;
+    in-out property <int> wheel-volume-step: 5;
+    in-out property <int> skip-interval-sec: 10;
+    in-out property <float> default-rate: 1.0;
+    in-out property <bool> auto-resume: true;
+    in-out property <bool> default-repeat: false;
+    in-out property <bool> default-shuffle: false;
+    in-out property <string> default-crop: "Default";
+    in-out property <string> default-aspect: "Default";
+    in-out property <bool> hw-accel: true;
+    in-out property <int> network-caching-ms: 1000;
+    in-out property <int> file-caching-ms: 300;
+    in-out property <string> output-dir: "";
+    in property <string> log-file-path: "";
+    in property <string> state-file-path-str: "";
+    in property <int> plugin-count: 0;
+    in-out property <string> confirm-title: "";
+    in-out property <string> confirm-message: "";
+    in-out property <int> confirm-return-modal: -1;
+
+    // Callbacks into Rust
+    callback open-files();
+    callback open-folder();
+    callback open-stream(string, string);
+    callback select-section(int);
+    callback select-compact-section(int);
+    callback select-playlist(string);
+    callback create-playlist(string);
+    callback add-files-to-playlist();
+    callback compact-playlist-back();
+    callback open-item(MediaItemData);
+    callback enqueue-item(MediaItemData);
+    callback play-queue-item(MediaItemData);
+    callback go-back();
+    callback go-forward();
+    callback navigate-breadcrumb(string);
+    callback cycle-sort();
+    callback search-changed(string);
+
+    callback toggle-play();
+    callback prev-item();
+    callback next-item();
+    callback stop-playback();
+    callback seek-normalized(float);
+    callback skip-seconds(int);
+    callback set-volume(float);
+    callback step-volume(float);
+    callback toggle-mute();
+    callback set-rate(float);
+    callback step-rate(float);
+    callback take-snapshot();
+    callback toggle-record();
+    callback add-bookmark();
+    callback jump-bookmark(int);
+    callback remove-bookmark(int);
+    callback accept-resume();
+    callback dismiss-resume();
+    callback show-osd(string);
+
+    callback select-audio-track(int);
+    callback set-audio-delay(int);
+    callback select-sub-track(int);
+    callback load-subtitle-file();
+    callback set-sub-delay(int);
+    callback set-embedded-sub-format(bool);
+    callback refresh-tracks();
+    callback toggle-eq(bool);
+    callback cycle-eq-preset();
+    callback set-eq-preamp(float);
+    callback set-eq-band(int, float);
+    callback apply-video-adjust();
+    callback reset-video-adjust();
+    callback set-crop(string);
+    callback set-aspect(string);
+
+    callback set-theme-mode(int);
+    callback set-accent-index(int);
+    callback cycle-sub-autodetect();
+    callback toggle-toolbar-item(int);
+    callback begin-customize-toolbar();
+    callback cancel-customize-toolbar();
+    callback save-settings();
+    callback settings-search-changed(string);
+    callback cycle-language();
+    callback cycle-log-level();
+    callback check-updates();
+    callback cycle-wheel-step();
+    callback cycle-skip-interval();
+    callback cycle-default-rate();
+    callback cycle-default-crop();
+    callback cycle-default-aspect();
+    callback cycle-network-caching();
+    callback cycle-file-caching();
+    callback pick-output-dir();
+    callback open-output-dir();
+    callback open-data-dir();
+    callback request-confirm-action(string);
+    callback confirm-pending-action();
+    callback request-quit();
+    callback add-media-folder();
+    callback pick-onboarding-folder();
+    callback finish-onboarding();
+    pure callback is-valid-stream-url(string) -> bool;
+    pure callback is-nonblank-text(string) -> bool;
+    pure callback shortcut-matches(string, string, string, string) -> bool;
+    pure callback any-shortcut-matches(int, string) -> bool;
+
+    public function focus-main() {
+        root.text-input-focused = false;
+        key-scope.focus();
+    }
+
+    public function handle-menu-action(act: string) {
+        root.show-top-menu = false;
+        root.show-context-menu = false;
+        if (act == "open-files") { root.open-files(); }
+        else if (act == "open-folder") { root.open-folder(); }
+        else if (act == "add-folder") { root.add-media-folder(); }
+        else if (act == "open-network") { root.modal-return-modal = -1; root.active-modal = 2; }
+        else if (act == "go-recent") { root.in-player = false; root.select-section(5); }
+        else if (act == "shortcuts") { root.modal-return-modal = -1; root.active-modal = 4; }
+        else if (act == "customize") { root.modal-return-modal = -1; root.begin-customize-toolbar(); root.active-modal = 1; }
+        else if (act == "settings") { root.modal-return-modal = -1; root.settings-category = 0; root.active-modal = 0; }
+        else if (act == "about") { root.modal-return-modal = -1; root.active-modal = 6; }
+        else if (act == "toggle-play") { root.toggle-play(); }
+        else if (act == "stop") { root.stop-playback(); }
+        else if (act == "prev") { root.prev-item(); }
+        else if (act == "next") { root.next-item(); }
+        else if (act == "snapshot") { root.take-snapshot(); }
+        else if (act == "record") { root.toggle-record(); }
+        else if (act == "hide-ui") { root.hide-ui = !root.hide-ui; }
+        else if (act == "tab-playback") { root.in-player = true; root.active-drawer-tab = 0; }
+        else if (act == "tab-video") { root.in-player = true; root.active-drawer-tab = 1; }
+        else if (act == "tab-audio") { root.in-player = true; root.active-drawer-tab = 2; }
+        else if (act == "tab-subtitles") { root.in-player = true; root.active-drawer-tab = 3; }
+        else if (act == "tab-queue") { root.in-player = true; root.active-drawer-tab = 4; }
+        else if (act == "quit") { root.request-quit(); }
+        root.focus-main();
+    }
+
+    property <bool> fs-overlay-bars: root.full-screen && root.in-player;
+
+    out property <bool> show-top-bar: !root.hide-ui && (
+        !root.full-screen || !root.in-player || root.fs-hover-top ||
+        root.show-top-menu || root.show-context-menu || root.active-modal >= 0 ||
+        (root.sidebar-open && root.compact-drawer-section > 0) || root.active-drawer-tab >= 0
+    );
+
+    out property <bool> show-bottom-bar: !root.hide-ui && (
+        !root.full-screen || !root.in-player || root.fs-hover-bottom ||
+        root.show-top-menu || root.show-context-menu || root.active-modal >= 0 ||
+        root.active-drawer-tab >= 0
+    );
+
+    key-scope := FocusScope {
+        width: parent.width;
+        height: parent.height;
+
+        // Tunneling handler as Slint-level backup when non-winit or focused
+        capture-key-pressed(ev) => {
+            if (ev.text == Key.Escape) {
+                if (root.active-modal >= 0 && root.active-modal != 5) {
+                    if (root.active-modal == 0) {
+                        root.save-settings();
+                    } else if (root.active-modal == 1) {
+                        root.cancel-customize-toolbar();
+                    }
+                    if (root.active-modal == 7) {
+                        root.active-modal = root.confirm-return-modal;
+                        root.confirm-return-modal = -1;
+                    } else if (root.active-modal == 1 || root.active-modal == 4) {
+                        let ret = root.modal-return-modal;
+                        root.modal-return-modal = -1;
+                        root.active-modal = ret;
+                    } else {
+                        root.modal-return-modal = -1;
+                        root.active-modal = -1;
+                    }
+                    root.focus-main();
+                    return accept;
+                }
+                if (root.show-top-menu || root.show-context-menu) {
+                    root.show-top-menu = false;
+                    root.show-context-menu = false;
+                    root.focus-main();
+                    return accept;
+                }
+                if (root.hide-ui) {
+                    root.hide-ui = false;
+                    return accept;
+                }
+                if (root.full-screen) {
+                    root.full-screen = false;
+                    root.fs-hover-top = false;
+                    root.fs-hover-bottom = false;
+                    return accept;
+                }
+                if (root.text-input-focused) {
+                    root.focus-main();
+                    return accept;
+                }
+                return reject;
+            }
+
+            if (root.active-modal >= 0 || root.show-top-menu || root.show-context-menu) {
+                return reject;
+            }
+
+            if (ev.modifiers.alt) {
+                return reject;
+            }
+
+            if (ev.modifiers.control) {
+                if (ev.text == "o" || ev.text == "O") { root.open-files(); return accept; }
+                if (ev.text == "f" || ev.text == "F") { root.open-folder(); return accept; }
+                if (ev.text == "n" || ev.text == "N") { root.modal-return-modal = -1; root.active-modal = 2; return accept; }
+                if (ev.text == "p" || ev.text == "P") { root.modal-return-modal = -1; root.settings-category = 0; root.active-modal = 0; return accept; }
+                if (ev.text == "q" || ev.text == "Q") { root.request-quit(); return accept; }
+                if (ev.text == "b" || ev.text == "B") { root.add-bookmark(); return accept; }
+                if (ev.text == "\\" || ev.text == "|") {
+                    root.hide-ui = !root.hide-ui;
+                    root.show-osd(root.hide-ui ? "Ctrl + \\  •  UI Hidden" : "Ctrl + \\  •  UI Shown");
+                    return accept;
+                }
+            }
+
+            if (root.text-input-focused) {
+                return reject;
+            }
+
+            if (ev.text == Key.Space || ev.text == " ") {
+                root.toggle-play();
+                return accept;
+            } else if (ev.text == Key.LeftArrow) {
+                root.skip-seconds(-root.skip-interval-sec);
+                root.show-osd("←  •  -" + root.skip-interval-sec + "s");
+                return accept;
+            } else if (ev.text == Key.RightArrow) {
+                root.skip-seconds(root.skip-interval-sec);
+                root.show-osd("→  •  +" + root.skip-interval-sec + "s");
+                return accept;
+            } else if (ev.text == Key.UpArrow) {
+                root.step-volume(Math.max(1, root.wheel-volume-step) / 100.0);
+                return accept;
+            } else if (ev.text == Key.DownArrow) {
+                root.step-volume(-(Math.max(1, root.wheel-volume-step) / 100.0));
+                return accept;
+            } else if (ev.text == "f" || ev.text == "F") {
+                root.full-screen = !root.full-screen;
+                root.fs-hover-top = false;
+                root.fs-hover-bottom = false;
+                root.show-osd(root.full-screen ? "F  •  Fullscreen" : "F  •  Windowed");
+                return accept;
+            } else if (ev.text == "m" || ev.text == "M") {
+                root.toggle-mute();
+                return accept;
+            } else if (ev.text == "s" || ev.text == "S") {
+                root.stop-playback();
+                root.show-osd("S  •  Stopped");
+                return accept;
+            } else if (ev.text == "n" || ev.text == "N") {
+                root.next-item();
+                root.show-osd("N  •  Next Track");
+                return accept;
+            } else if (ev.text == "p" || ev.text == "P") {
+                root.prev-item();
+                root.show-osd("P  •  Previous Track");
+                return accept;
+            } else if (ev.text == "i" || ev.text == "I") {
+                root.hide-ui = !root.hide-ui;
+                root.show-osd(root.hide-ui ? "I  •  UI Hidden" : "I  •  UI Shown");
+                return accept;
+            } else if (ev.text == "[") {
+                root.step-rate(-0.25);
+                return accept;
+            } else if (ev.text == "]") {
+                root.step-rate(0.25);
+                return accept;
+            }
+            reject
+        }
+
+        // Main Workspace Row: Left Sidebar + Center Stage/Browser + Optional Right Inspector Drawer
+        // In fullscreen Player, TitleBar floats over top (y=0) so video stage stays full 0..H and never resizes on hover.
+        Rectangle {
+            x: 0px;
+            y: (!root.fs-overlay-bars && root.show-top-bar) ? 38px : 0px;
+            width: parent.width;
+            height: parent.height - self.y;
+
+            HorizontalLayout {
+                x: 0px;
+                y: 0px;
+                width: parent.width;
+                height: parent.height;
+
+                side-bar-wrap := Rectangle {
+                    property <bool> shown: !root.hide-ui && root.sidebar-open && (!root.full-screen || !root.in-player || root.compact-drawer-section > 0);
+                    horizontal-stretch: 0;
+                    visible: shown;
+                    width: shown ? (root.in-player ? (root.compact-drawer-section > 0 ? 324px : 52px) : 228px) : 0px;
+                    background: Theme.bg-surface;
+                    clip: true;
+
+                    side-bar := SideBar {
+                        x: 0px;
+                        y: (root.fs-overlay-bars && root.show-top-bar) ? 38px : 0px;
+                        width: parent.width;
+                        height: parent.height - self.y;
+                        active-section <=> root.active-section;
+                        in-player: root.in-player;
+                        compact-drawer-section: root.compact-drawer-section;
+                        compact-playlist-open <=> root.compact-playlist-open;
+                        compact-items: root.compact-items;
+                        compact-title: root.compact-title;
+                        compact-can-back: root.compact-can-back;
+                        current-media-path: root.current-media-path;
+                        playlists: root.playlists;
+                        selected-playlist-id: root.selected-playlist-id;
+                        has-active-media: root.has-active-media;
+                        video-frame: root.video-frame;
+                        has-frame: root.has-frame;
+                        using-native-hwnd: root.using-native-hwnd;
+                        native-preview-active: root.native-video-visible;
+                        is-playing: root.is-playing;
+                        is-audio: root.is-audio;
+                        media-title: root.media-title;
+                        media-folder: root.media-folder;
+                        media-artist: root.media-artist;
+                        progress: root.progress;
+                        miniplayer-floating: root.miniplayer-floating;
+
+                        select-section(sec) => {
+                            if (root.in-player && sec > 0) {
+                                root.select-compact-section(sec);
+                            } else {
+                                root.in-player = false;
+                                root.compact-drawer-section = -1;
+                                root.compact-playlist-open = false;
+                                root.select-section(sec);
+                            }
+                            root.focus-main();
+                        }
+                        open-add-item => { root.open-files(); root.focus-main(); }
+                        create-playlist => { root.modal-return-modal = -1; root.active-modal = 3; }
+                        select-playlist(pid) => { root.select-playlist(pid); root.focus-main(); }
+                        add-files-to-playlist => { root.add-files-to-playlist(); root.focus-main(); }
+                        compact-playlist-back => { root.compact-playlist-back(); root.focus-main(); }
+                        open-compact-item(item) => { root.open-item(item); root.focus-main(); }
+                        enqueue-compact-item(item) => { root.enqueue-item(item); root.focus-main(); }
+                        compact-go-back => { root.go-back(); root.focus-main(); }
+                        expand-compact-section(sec) => {
+                            root.in-player = false;
+                            root.compact-drawer-section = -1;
+                            root.compact-playlist-open = false;
+                            root.select-section(sec);
+                            root.focus-main();
+                        }
+                        restore-player => { root.in-player = true; root.focus-main(); }
+                        toggle-play => { root.toggle-play(); root.focus-main(); }
+                        open-queue => { root.in-player = true; root.active-drawer-tab = 4; root.focus-main(); }
+                        toggle-dock-mode => { root.miniplayer-floating = !root.miniplayer-floating; root.focus-main(); }
+                    }
+                }
+
+                // Center View: PlayerView vs BrowserView
+                Rectangle {
+                    horizontal-stretch: 1;
+                    min-width: 0px;
+                    clip: true;
+
+                    player-view := PlayerView {
+                        visible: root.in-player;
+                        width: parent.width;
+                        height: parent.height;
+                        video-frame: root.video-frame;
+                        has-frame: root.has-frame;
+                        using-native-hwnd: root.using-native-hwnd;
+                        has-active-media: root.has-active-media;
+                        is-playing: root.is-playing;
+                        is-recording: root.is-recording;
+                        is-audio: root.is-audio;
+                        wheel-volume-step: root.wheel-volume-step;
+                        media-title: root.media-title;
+                        media-artist: root.media-artist;
+                        current-time-str: root.current-time-str;
+                        total-time-str: root.total-time-str;
+                        total-duration-ms: root.total-duration-ms;
+                        progress <=> root.progress;
+                        volume <=> root.volume;
+                        muted: root.muted;
+                        playback-rate: root.playback-rate;
+                        hide-ui: root.hide-ui;
+                        is-fullscreen: root.full-screen;
+                        show-top-bar: root.show-top-bar;
+                        show-bottom-bar: root.show-bottom-bar;
+                        repeat-enabled: root.repeat-enabled;
+                        shuffle-enabled: root.shuffle-enabled;
+                        active-drawer-tab: root.active-drawer-tab;
+                        toolbar-items: root.toolbar-items;
+                        bookmarks: root.bookmarks;
+                        vlc-status: root.vlc-status;
+                        resume-time-str: root.resume-time-str;
+                        show-resume-prompt: root.show-resume-prompt;
+
+                        toggle-play => { root.toggle-play(); root.focus-main(); }
+                        prev-item => { root.prev-item(); root.focus-main(); }
+                        next-item => { root.next-item(); root.focus-main(); }
+                        stop-playback => { root.stop-playback(); root.focus-main(); }
+                        seek-normalized(p) => { root.seek-normalized(p); }
+                        skip-seconds(s) => { root.skip-seconds(s); root.focus-main(); }
+                        set-volume(v) => { root.set-volume(v); }
+                        step-volume(dv) => { root.step-volume(dv); }
+                        toggle-mute => { root.toggle-mute(); root.focus-main(); }
+                        toggle-drawer-tab(t) => {
+                            root.active-drawer-tab = (root.active-drawer-tab == t) ? -1 : t;
+                            if (root.active-drawer-tab == 2 || root.active-drawer-tab == 3) {
+                                root.refresh-tracks();
+                            }
+                            root.focus-main();
+                        }
+                        open-settings => {
+                            root.modal-return-modal = -1;
+                            root.settings-category = 0;
+                            root.active-modal = 0;
+                        }
+                        open-file-dialog => { root.open-files(); }
+                        open-folder-dialog => { root.open-folder(); }
+                        open-network-dialog => { root.modal-return-modal = -1; root.active-modal = 2; }
+                        toggle-fullscreen => {
+                            root.full-screen = !root.full-screen;
+                            root.fs-hover-top = false;
+                            root.fs-hover-bottom = false;
+                            root.focus-main();
+                        }
+                        show-context-menu(mx, my) => {
+                            root.show-top-menu = false;
+                            let left-off = side-bar-wrap.width;
+                            let top-off = (!root.fs-overlay-bars && root.show-top-bar) ? 38px : 0px;
+                            let min-y = root.show-top-bar ? 44px : 12px;
+                            let menu-h = Math.min(564px, root.height - (root.show-top-bar ? 56px : 24px));
+                            root.context-menu-x = Math.max(12px, Math.min(mx + left-off, root.width - 268px));
+                            root.context-menu-y = Math.max(min-y, Math.min(my + top-off, root.height - menu-h - 12px));
+                            root.show-context-menu = true;
+                        }
+                        toolbar-action(id) => {
+                            if (id == "backward-10") { root.skip-seconds(-10); }
+                            else if (id == "forward-10") { root.skip-seconds(10); }
+                            else if (id == "backward-15") { root.skip-seconds(-15); }
+                            else if (id == "forward-15") { root.skip-seconds(15); }
+                            else if (id == "stop") { root.stop-playback(); }
+                            else if (id == "snapshot") { root.take-snapshot(); }
+                            else if (id == "playback-speed") { root.active-drawer-tab = 0; }
+                            else if (id == "repeat") {
+                                root.repeat-enabled = !root.repeat-enabled;
+                                root.show-osd(root.repeat-enabled ? "Repeat On" : "Repeat Off");
+                            }
+                            else if (id == "shuffle") {
+                                root.shuffle-enabled = !root.shuffle-enabled;
+                                root.show-osd(root.shuffle-enabled ? "Shuffle On" : "Shuffle Off");
+                            }
+                            else if (id == "bookmark") { root.add-bookmark(); }
+                            else if (id == "record") { root.toggle-record(); }
+                            else if (id == "hdr" || id == "zoom") { root.active-drawer-tab = 1; }
+                            else if (id == "pip") { root.in-player = false; root.miniplayer-floating = true; }
+                            else { root.active-drawer-tab = 0; }
+                            root.focus-main();
+                        }
+                        restore-ui => { root.hide-ui = false; root.focus-main(); }
+                        focus-stage => { root.focus-main(); }
+                        stage-hover(mx, my, sh) => {
+                            // Fullscreen hover hysteresis is driven cleanly in Rust via winit window coordinates.
+                            if (!root.full-screen) {
+                                root.fs-hover-top = false;
+                                root.fs-hover-bottom = false;
+                            }
+                        }
+                        accept-resume => { root.accept-resume(); root.focus-main(); }
+                        dismiss-resume => { root.dismiss-resume(); root.focus-main(); }
+                    }
+
+                    browser-view := BrowserView {
+                        visible: !root.in-player;
+                        width: parent.width;
+                        height: parent.height;
+                        active-section: root.active-section;
+                        breadcrumbs: root.breadcrumbs;
+                        browser-items: root.browser-items;
+                        grid-row-indices: root.browser-grid-rows;
+                        continue-watching: root.continue-watching;
+                        listen-again: root.listen-again;
+                        frequent-folders: root.frequent-folders;
+                        playlists: root.playlists;
+                        selected-playlist-id: root.selected-playlist-id;
+                        current-media-path: root.current-media-path;
+                        grid-view <=> root.grid-view;
+                        sort-mode: root.sort-mode;
+                        search-query <=> root.search-query;
+                        can-go-back: root.can-go-back;
+                        can-go-forward: root.can-go-forward;
+                        has-active-media: root.has-active-media;
+                        miniplayer-floating: root.miniplayer-floating;
+                        video-frame: root.video-frame;
+                        has-frame: root.has-frame;
+                        using-native-hwnd: root.using-native-hwnd;
+                        native-preview-active: root.native-video-visible;
+                        is-playing: root.is-playing;
+                        is-audio: root.is-audio;
+                        media-title: root.media-title;
+                        media-folder: root.media-folder;
+                        media-artist: root.media-artist;
+                        progress: root.progress;
+
+                        changed input-focused => {
+                            root.text-input-focused = self.input-focused;
+                        }
+
+                        go-back => { root.go-back(); root.focus-main(); }
+                        go-forward => { root.go-forward(); root.focus-main(); }
+                        navigate-breadcrumb(p) => { root.navigate-breadcrumb(p); root.focus-main(); }
+                        cycle-sort => { root.cycle-sort(); root.focus-main(); }
+                        search-changed(q) => { root.search-changed(q); }
+                        open-add-item => { root.open-files(); root.focus-main(); }
+                        open-file-dialog => { root.open-files(); }
+                        open-folder-dialog => { root.open-folder(); }
+                        open-network-dialog => { root.modal-return-modal = -1; root.active-modal = 2; }
+                        open-item(item) => { root.open-item(item); root.focus-main(); }
+                        select-section(s) => { root.select-section(s); root.focus-main(); }
+                        create-playlist => { root.modal-return-modal = -1; root.active-modal = 3; }
+                        select-playlist(pid) => { root.select-playlist(pid); root.focus-main(); }
+                        add-files-to-playlist => { root.add-files-to-playlist(); }
+                        restore-player => { root.in-player = true; root.focus-main(); }
+                        toggle-play => { root.toggle-play(); root.focus-main(); }
+                        open-queue => { root.in-player = true; root.active-drawer-tab = 4; root.focus-main(); }
+                        toggle-miniplayer-dock => { root.miniplayer-floating = !root.miniplayer-floating; root.focus-main(); }
+                    }
+                }
+
+                // Right Inspector Drawer (Playback / Video / Audio EQ / Subtitles / Queue)
+                if !root.hide-ui && root.in-player && root.active-drawer-tab >= 0 : Rectangle {
+                    horizontal-stretch: 0;
+                    width: root.width < 920px ? 280px : 320px;
+                    background: Theme.bg-surface;
+                    clip: true;
+
+                    EffectsDrawer {
+                        x: 0px;
+                        y: (root.fs-overlay-bars && root.show-top-bar) ? 38px : 0px;
+                        width: parent.width;
+                        height: parent.height - self.y;
+                        active-tab <=> root.active-drawer-tab;
+                        playback-rate <=> root.playback-rate;
+                        repeat-enabled <=> root.repeat-enabled;
+                        shuffle-enabled <=> root.shuffle-enabled;
+                        is-recording: root.is-recording;
+                        video-adjust-enabled <=> root.video-adjust-enabled;
+                        vid-brightness <=> root.vid-brightness;
+                        vid-contrast <=> root.vid-contrast;
+                        vid-hue <=> root.vid-hue;
+                        vid-saturation <=> root.vid-saturation;
+                        vid-gamma <=> root.vid-gamma;
+                        active-crop <=> root.active-crop;
+                        active-aspect <=> root.active-aspect;
+                        eq-enabled <=> root.eq-enabled;
+                        eq-preset-index <=> root.eq-preset-index;
+                        eq-preset-name: root.eq-preset-name;
+                        eq-preamp <=> root.eq-preamp;
+                        eq-bands: root.eq-bands;
+                        audio-tracks: root.audio-tracks;
+                        current-audio-track <=> root.current-audio-track;
+                        audio-delay-ms <=> root.audio-delay-ms;
+                        subtitle-tracks: root.subtitle-tracks;
+                        current-sub-track <=> root.current-sub-track;
+                        sub-delay-ms <=> root.sub-delay-ms;
+                        embedded-sub-format <=> root.embedded-sub-format;
+                        queue-items: root.queue-items;
+                        bookmarks: root.bookmarks;
+                        current-media-path: root.current-media-path;
+
+                        close-drawer => { root.active-drawer-tab = -1; root.focus-main(); }
+                        set-rate(r) => { root.set-rate(r); }
+                        take-snapshot => { root.take-snapshot(); }
+                        toggle-record => { root.toggle-record(); }
+                        add-bookmark => { root.add-bookmark(); }
+                        jump-bookmark(ms) => { root.jump-bookmark(ms); }
+                        remove-bookmark(idx) => { root.remove-bookmark(idx); }
+                        apply-video-adjust => { root.apply-video-adjust(); }
+                        reset-video-adjust => { root.reset-video-adjust(); }
+                        set-crop(c) => { root.set-crop(c); }
+                        set-aspect(a) => { root.set-aspect(a); }
+                        toggle-eq(on) => { root.toggle-eq(on); }
+                        cycle-eq-preset => { root.cycle-eq-preset(); }
+                        set-eq-preamp(db) => { root.set-eq-preamp(db); }
+                        set-eq-band(idx, db) => { root.set-eq-band(idx, db); }
+                        select-audio-track(id) => { root.select-audio-track(id); }
+                        set-audio-delay(ms) => { root.set-audio-delay(ms); }
+                        select-sub-track(id) => { root.select-sub-track(id); }
+                        load-subtitle-file => { root.load-subtitle-file(); }
+                        set-sub-delay(ms) => { root.set-sub-delay(ms); }
+                        set-embedded-sub-format(on) => { root.set-embedded-sub-format(on); }
+                        refresh-tracks => { root.refresh-tracks(); }
+                        open-advanced-settings(cat) => { root.modal-return-modal = -1; root.settings-category = cat; root.active-modal = 0; }
+                        play-queue-item(item) => { root.play-queue-item(item); }
+                    }
+                }
+            }
+        }
+
+        // Custom Frameless Titlebar (floated at y: 0 so fullscreen hover reveals overlay without moving video)
+        if root.show-top-bar : TitleBar {
+            x: 0px;
+            y: 0px;
+            width: parent.width;
+            height: 38px;
+            media-title: root.media-title;
+            active-folder: root.media-folder;
+            sidebar-open: (root.full-screen && root.in-player) ? (root.sidebar-open && root.compact-drawer-section > 0) : root.sidebar-open;
+            in-player: root.in-player;
+            is-maximized: root.maximized;
+            is-fullscreen: root.full-screen;
+
+            toggle-menu => {
+                root.show-context-menu = false;
+                root.show-top-menu = !root.show-top-menu;
+                root.focus-main();
+            }
+            toggle-sidebar => {
+                if (root.full-screen && root.in-player) {
+                    if (root.sidebar-open && root.compact-drawer-section > 0) {
+                        root.compact-drawer-section = -1;
+                    } else {
+                        root.sidebar-open = true;
+                        root.select-compact-section(root.is-audio ? 2 : 1);
+                    }
+                } else {
+                    root.sidebar-open = !root.sidebar-open;
+                }
+                root.focus-main();
+            }
+            open-folder-view => {
+                root.sidebar-open = true;
+                root.select-compact-section(root.is-audio ? 2 : 1);
+                root.focus-main();
+            }
+            minimize-window => { root.minimized = true; }
+            maximize-window => {
+                if (root.full-screen) {
+                    root.full-screen = false;
+                    root.fs-hover-top = false;
+                    root.fs-hover-bottom = false;
+                } else {
+                    root.maximized = !root.maximized;
+                }
+            }
+            toggle-fullscreen => {
+                root.full-screen = !root.full-screen;
+                root.fs-hover-top = false;
+                root.fs-hover-bottom = false;
+            }
+            close-window => { root.request-quit(); }
+        }
+
+        // Subtle shortcut & action OSD toast (placed BEFORE menus & modals so active overlays stay cleanly on top)
+        Rectangle {
+            visible: root.toast-text != "" && root.active-modal < 0;
+            x: (parent.width - self.width) / 2;
+            y: parent.height - 98px;
+            width: toast-lbl.preferred-width + 28px;
+            height: 32px;
+            border-radius: 8px;
+            background: Theme.bg-surface;
+            border-width: 1px;
+            border-color: Theme.accent;
+            drop-shadow-blur: 16px;
+            drop-shadow-color: #00000090;
+            toast-lbl := Text {
+                width: parent.width;
+                height: parent.height;
+                text: root.toast-text;
+                font-size: 12px;
+                font-weight: 500;
+                color: Theme.fg-primary;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+
+        // Dismiss click-away scrim for floating menus
+        if root.show-top-menu || root.show-context-menu : TouchArea {
+            width: parent.width;
+            height: parent.height;
+            clicked => {
+                root.show-top-menu = false;
+                root.show-context-menu = false;
+                root.focus-main();
+            }
+            scroll-event(ev) => { accept }
+        }
+
+        if root.show-top-menu : TopDropMenu {
+            x: 42px;
+            y: 42px;
+            max-h: Math.min(410px, root.height - 54px);
+            close-menu => { root.show-top-menu = false; root.focus-main(); }
+            action(act) => { root.handle-menu-action(act); }
+        }
+
+        if root.show-context-menu : RightClickContextMenu {
+            x: root.context-menu-x;
+            y: root.context-menu-y;
+            max-h: Math.min(564px, root.height - (root.show-top-bar ? 56px : 24px));
+            is-playing: root.is-playing;
+            is-recording: root.is-recording;
+            hide-ui: root.hide-ui;
+            close-menu => { root.show-context-menu = false; root.focus-main(); }
+            action(act) => { root.handle-menu-action(act); }
+        }
+
+        // Modal Scrim & Active Dialog
+        if root.active-modal >= 0 : Rectangle {
+            width: parent.width;
+            height: parent.height;
+            background: #0000008A;
+
+            TouchArea {
+                clicked => {
+                    if (root.active-modal != 5) {
+                        if (root.active-modal == 0) {
+                            root.save-settings();
+                        } else if (root.active-modal == 1) {
+                            root.cancel-customize-toolbar();
+                        }
+                        if (root.active-modal == 7) {
+                            root.active-modal = root.confirm-return-modal;
+                            root.confirm-return-modal = -1;
+                        } else if (root.active-modal == 1 || root.active-modal == 4) {
+                            let ret = root.modal-return-modal;
+                            root.modal-return-modal = -1;
+                            root.active-modal = ret;
+                        } else {
+                            root.modal-return-modal = -1;
+                            root.active-modal = -1;
+                        }
+                        root.focus-main();
+                    }
+                }
+                scroll-event(ev) => { accept }
+            }
+
+            if root.active-modal == 0 : SettingsModal {
+                width: Math.min(920px, parent.width - 48px);
+                height: Math.min(620px, parent.height - 48px);
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                active-category <=> root.settings-category;
+                confirm-dialogs <=> root.confirm-dialogs;
+                auto-updates <=> root.auto-updates;
+                developer-mode <=> root.developer-mode;
+                save-log <=> root.save-log;
+                log-level <=> root.log-level;
+                show-shortcut-osd <=> root.show-shortcut-osd;
+                sub-autodetect: root.sub-autodetect;
+                language <=> root.language;
+                media-folders: root.media-folders;
+                cat-visible: root.settings-cat-visible;
+                save-history <=> root.save-history;
+                start-in-player <=> root.start-in-player;
+                default-miniplayer-floating <=> root.default-miniplayer-floating;
+                wheel-volume-step: root.wheel-volume-step;
+                skip-interval-sec: root.skip-interval-sec;
+                default-rate: root.default-rate;
+                auto-resume <=> root.auto-resume;
+                default-repeat <=> root.default-repeat;
+                default-shuffle <=> root.default-shuffle;
+                default-crop: root.default-crop;
+                default-aspect: root.default-aspect;
+                hw-accel <=> root.hw-accel;
+                network-caching-ms: root.network-caching-ms;
+                file-caching-ms: root.file-caching-ms;
+                output-dir: root.output-dir;
+                log-file-path: root.log-file-path;
+                state-file-path-str: root.state-file-path-str;
+                vlc-version: root.vlc-version;
+                plugin-count: root.plugin-count;
+                using-native-hwnd: root.using-native-hwnd;
+                eq-enabled <=> root.eq-enabled;
+                eq-preset-name: root.eq-preset-name;
+                eq-preamp <=> root.eq-preamp;
+                eq-bands: root.eq-bands;
+
+                changed input-focused => { root.text-input-focused = self.input-focused; }
+
+                close => { root.modal-return-modal = -1; root.active-modal = -1; root.focus-main(); }
+                search-changed(q) => { root.settings-search-changed(q); }
+                set-theme-mode(m) => { root.set-theme-mode(m); }
+                set-accent-index(a) => { root.set-accent-index(a); }
+                cycle-language => { root.cycle-language(); }
+                cycle-log-level => { root.cycle-log-level(); }
+                check-updates => { root.check-updates(); }
+                cycle-sub-autodetect => { root.cycle-sub-autodetect(); }
+                cycle-wheel-step => { root.cycle-wheel-step(); }
+                cycle-skip-interval => { root.cycle-skip-interval(); }
+                cycle-default-rate => { root.cycle-default-rate(); }
+                cycle-default-crop => { root.cycle-default-crop(); }
+                cycle-default-aspect => { root.cycle-default-aspect(); }
+                cycle-network-caching => { root.cycle-network-caching(); }
+                cycle-file-caching => { root.cycle-file-caching(); }
+                pick-output-dir => { root.pick-output-dir(); }
+                open-output-dir => { root.open-output-dir(); }
+                open-data-dir => { root.open-data-dir(); }
+                request-confirm-action(act) => { root.request-confirm-action(act); }
+                add-media-folder => { root.add-media-folder(); }
+                toggle-eq(on) => { root.toggle-eq(on); }
+                cycle-eq-preset => { root.cycle-eq-preset(); }
+                set-eq-preamp(db) => { root.set-eq-preamp(db); }
+                set-eq-band(idx, db) => { root.set-eq-band(idx, db); }
+                save-settings => { root.save-settings(); }
+                open-shortcuts => { root.modal-return-modal = 0; root.active-modal = 4; }
+                open-customize => { root.modal-return-modal = 0; root.begin-customize-toolbar(); root.active-modal = 1; }
+            }
+
+            if root.active-modal == 1 : CustomizePlayerModal {
+                width: Math.min(820px, parent.width - 48px);
+                height: Math.min(540px, parent.height - 48px);
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                items: root.toolbar-items;
+                toggle-item(idx) => { root.toggle-toolbar-item(idx); }
+                close => {
+                    root.cancel-customize-toolbar();
+                    let ret = root.modal-return-modal;
+                    root.modal-return-modal = -1;
+                    root.active-modal = ret;
+                    root.focus-main();
+                }
+                save => {
+                    root.save-settings();
+                    let ret = root.modal-return-modal;
+                    root.modal-return-modal = -1;
+                    root.active-modal = ret;
+                    root.focus-main();
+                }
+            }
+
+            if root.active-modal == 2 : OpenNetworkModal {
+                width: Math.min(680px, parent.width - 48px);
+                height: Math.min(410px, parent.height - 48px);
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                changed input-focused => { root.text-input-focused = self.input-focused; }
+                validate-url(u) => { root.is-valid-stream-url(u) }
+                close => { root.modal-return-modal = -1; root.active-modal = -1; root.focus-main(); }
+                play-stream(url, pl) => {
+                    root.modal-return-modal = -1;
+                    root.active-modal = -1;
+                    root.focus-main();
+                    root.open-stream(url, pl);
+                }
+            }
+
+            if root.active-modal == 3 : NewPlaylistModal {
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                changed input-focused => { root.text-input-focused = self.input-focused; }
+                is-nonblank(s) => { root.is-nonblank-text(s) }
+                close => { root.modal-return-modal = -1; root.active-modal = -1; root.focus-main(); }
+                create(name) => {
+                    root.modal-return-modal = -1;
+                    root.active-modal = -1;
+                    root.focus-main();
+                    root.create-playlist(name);
+                }
+            }
+
+            if root.active-modal == 4 : KeyboardShortcutsModal {
+                width: Math.min(780px, parent.width - 48px);
+                height: Math.min(560px, parent.height - 48px);
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                skip-interval-sec: root.skip-interval-sec;
+                changed input-focused => { root.text-input-focused = self.input-focused; }
+                shortcut-matches(cat, act, key, q) => { root.shortcut-matches(cat, act, key, q) }
+                any-shortcut-matches(skip, q) => { root.any-shortcut-matches(skip, q) }
+                close => {
+                    let ret = root.modal-return-modal;
+                    root.modal-return-modal = -1;
+                    root.active-modal = ret;
+                    root.focus-main();
+                }
+            }
+
+            if root.active-modal == 5 : OnboardingModal {
+                width: Math.min(760px, parent.width - 48px);
+                height: Math.min(540px, parent.height - 48px);
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                folder-path: root.onboarding-folder;
+                browse-folder => { root.pick-onboarding-folder(); }
+                set-theme-mode(m) => { root.set-theme-mode(m); }
+                set-accent-index(a) => { root.set-accent-index(a); }
+                open-shortcuts => { root.modal-return-modal = 5; root.active-modal = 4; }
+                finish => {
+                    root.modal-return-modal = -1;
+                    root.active-modal = -1;
+                    root.finish-onboarding();
+                    root.focus-main();
+                }
+            }
+
+            if root.active-modal == 6 : AboutModal {
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                vlc-version: root.vlc-version;
+                close => { root.modal-return-modal = -1; root.active-modal = -1; root.focus-main(); }
+            }
+
+            if root.active-modal == 7 : ConfirmModal {
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                title: root.confirm-title;
+                message: root.confirm-message;
+                cancel => {
+                    root.active-modal = root.confirm-return-modal;
+                    root.confirm-return-modal = -1;
+                    root.focus-main();
+                }
+                confirm => { root.confirm-pending-action(); }
+            }
+        }
+    }
+}

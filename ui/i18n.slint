@@ -1,0 +1,635 @@
+export global Strings {
+    // 0 = English, 1 = Español, 2 = Français, 3 = Deutsch
+    in-out property <int> lang-index: 0;
+
+    out property <string> nav-home:
+        lang-index == 1 ? "Inicio" :
+        lang-index == 2 ? "Accueil" :
+        lang-index == 3 ? "Startseite" : "Home";
+    out property <string> nav-videos:
+        lang-index == 1 ? "Videos" :
+        lang-index == 2 ? "Vidéos" :
+        lang-index == 3 ? "Videos" : "Videos";
+    out property <string> nav-music:
+        lang-index == 1 ? "Música" :
+        lang-index == 2 ? "Musique" :
+        lang-index == 3 ? "Musik" : "Music";
+    out property <string> nav-network:
+        lang-index == 1 ? "Red" :
+        lang-index == 2 ? "Réseau" :
+        lang-index == 3 ? "Netzwerk" : "Network";
+    out property <string> nav-playlists:
+        lang-index == 1 ? "Listas" :
+        lang-index == 2 ? "Playlists" :
+        lang-index == 3 ? "Wiedergabelisten" : "Playlists";
+    out property <string> nav-recent:
+        lang-index == 1 ? "Recientes" :
+        lang-index == 2 ? "Récents" :
+        lang-index == 3 ? "Zuletzt" : "Recent";
+    out property <string> nav-add-item:
+        lang-index == 1 ? "Añadir elemento" :
+        lang-index == 2 ? "Ajouter" :
+        lang-index == 3 ? "Hinzufügen" : "Add item";
+
+    out property <string> item-singular:
+        lang-index == 1 ? "elemento" :
+        lang-index == 2 ? "élément" :
+        lang-index == 3 ? "Eintrag" : "item";
+    out property <string> items-plural:
+        lang-index == 1 ? "elementos" :
+        lang-index == 2 ? "éléments" :
+        lang-index == 3 ? "Einträge" : "items";
+
+    public pure function format-items(n: int) -> string {
+        return n + " " + (n == 1 ? item-singular : items-plural);
+    }
+
+    out property <string> label-folder:
+        lang-index == 1 ? "Carpeta" :
+        lang-index == 2 ? "Dossier" :
+        lang-index == 3 ? "Ordner" : "Folder";
+    out property <string> label-audio: "Audio";
+    out property <string> label-video:
+        lang-index == 2 ? "Vidéo" : "Video";
+    out property <string> label-media:
+        lang-index == 1 ? "Multimedia" :
+        lang-index == 2 ? "Média" :
+        lang-index == 3 ? "Medien" : "Media";
+    out property <string> now-playing:
+        lang-index == 1 ? "Reproduciendo" :
+        lang-index == 2 ? "En cours" :
+        lang-index == 3 ? "Läuft" : "Now Playing";
+
+    out property <string> search-placeholder:
+        lang-index == 1 ? "Buscar" :
+        lang-index == 2 ? "Rechercher" :
+        lang-index == 3 ? "Suchen" : "Search";
+    out property <string> open-files:
+        lang-index == 1 ? "Abrir archivo(s)" :
+        lang-index == 2 ? "Ouvrir fichier(s)" :
+        lang-index == 3 ? "Datei(en) öffnen" : "Open File(s)";
+    out property <string> open-folder:
+        lang-index == 1 ? "Abrir carpeta" :
+        lang-index == 2 ? "Ouvrir un dossier" :
+        lang-index == 3 ? "Ordner öffnen" : "Open Folder";
+    out property <string> add-folder:
+        lang-index == 1 ? "Añadir carpeta" :
+        lang-index == 2 ? "Ajouter un dossier" :
+        lang-index == 3 ? "Medienordner hinzufügen" : "Add Media Folder";
+    out property <string> open-network:
+        lang-index == 1 ? "Abrir flujo de red" :
+        lang-index == 2 ? "Ouvrir un flux réseau" :
+        lang-index == 3 ? "Netzwerkstream öffnen" : "Open Network Stream";
+    out property <string> network-stream-short:
+        lang-index == 1 ? "Flujo de red" :
+        lang-index == 2 ? "Flux réseau" :
+        lang-index == 3 ? "Netzwerkstream" : "Network Stream";
+    out property <string> continue-watching:
+        lang-index == 1 ? "Seguir viendo" :
+        lang-index == 2 ? "Reprendre la lecture" :
+        lang-index == 3 ? "Weiterschauen" : "Continue Watching";
+    out property <string> listen-again:
+        lang-index == 1 ? "Escuchar de nuevo" :
+        lang-index == 2 ? "Réécouter" :
+        lang-index == 3 ? "Erneut anhören" : "Listen Again";
+    out property <string> frequent-folders:
+        lang-index == 1 ? "Carpetas frecuentes" :
+        lang-index == 2 ? "Dossiers fréquents" :
+        lang-index == 3 ? "Häufige Ordner" : "Frequently Visited Folders";
+
+    out property <string> empty-videos:
+        lang-index == 1 ? "No se encontraron videos — usa 'Abrir archivo(s)' o 'Añadir carpeta'." :
+        lang-index == 2 ? "Aucune vidéo trouvée — utilisez 'Ouvrir fichier(s)' ou 'Ajouter un dossier'." :
+        lang-index == 3 ? "Keine Videos gefunden — wähle 'Datei(en) öffnen' oder 'Medienordner hinzufügen'." :
+        "No videos discovered yet — click 'Open File(s)' or 'Add Media Folder' above.";
+    out property <string> empty-audio:
+        lang-index == 1 ? "No hay pistas de audio — añade tu carpeta Música o abre un archivo." :
+        lang-index == 2 ? "Aucune piste audio — ajoutez votre dossier Musique ou ouvrez un fichier." :
+        lang-index == 3 ? "Keine Audiodateien — füge deinen Musikordner hinzu oder öffne eine Datei." :
+        "No audio tracks found yet — add your Music folder or open any audio file.";
+    out property <string> empty-folders:
+        lang-index == 1 ? "Aún no se han añadido carpetas multimedia." :
+        lang-index == 2 ? "Aucun dossier média ajouté." :
+        lang-index == 3 ? "Noch keine Medienordner hinzugefügt." :
+        "No media folders added yet.";
+    out property <string> empty-section-title:
+        lang-index == 1 ? "Nada aquí todavía" :
+        lang-index == 2 ? "Rien ici pour le moment" :
+        lang-index == 3 ? "Noch keine Einträge" :
+        "Nothing here yet";
+    out property <string> empty-section-hint:
+        lang-index == 1 ? "Usa Inicio o '+' para abrir archivos, añadir carpetas o abrir una URL." :
+        lang-index == 2 ? "Utilisez Accueil ou '+' pour ouvrir des fichiers, dossiers ou flux." :
+        lang-index == 3 ? "Nutze Startseite oder '+' für Dateien, Ordner oder Streams." :
+        "Use Home quick actions for files, folders, or streams, or click '+' to open files.";
+    out property <string> empty-stage-hint:
+        lang-index == 1 ? "Arrastra o abre un video, pista de audio, carpeta o URL de transmisión" :
+        lang-index == 2 ? "Déposez ou ouvrez une vidéo, une piste audio, un dossier ou une URL" :
+        lang-index == 3 ? "Video, Audiodatei, Ordner oder Stream-URL hier öffnen oder ablegen" :
+        "Drop or open a video, audio track, folder, or stream URL";
+    out property <string> show-ui-pill:
+        lang-index == 1 ? "Mostrar UI (Ctrl+\\)" :
+        lang-index == 2 ? "Afficher UI (Ctrl+\\)" :
+        lang-index == 3 ? "UI zeigen (Ctrl+\\)" :
+        "Show UI (Ctrl+\\)";
+    out property <string> resume-from-prefix:
+        lang-index == 1 ? "Reanudar desde " :
+        lang-index == 2 ? "Reprendre à " :
+        lang-index == 3 ? "Fortsetzen ab " : "Resume from ";
+    out property <string> btn-continue:
+        lang-index == 1 ? "Continuar" :
+        lang-index == 2 ? "Continuer" :
+        lang-index == 3 ? "Weiter" : "Continue";
+
+    out property <string> new-playlist:
+        lang-index == 1 ? "Nueva lista" :
+        lang-index == 2 ? "Nouvelle playlist" :
+        lang-index == 3 ? "Neue Liste" : "New Playlist";
+    out property <string> create-playlist:
+        lang-index == 1 ? "Crear lista" :
+        lang-index == 2 ? "Créer une playlist" :
+        lang-index == 3 ? "Liste erstellen" : "Create playlist";
+    out property <string> add-files-short:
+        lang-index == 1 ? "+ Añadir archivos" :
+        lang-index == 2 ? "+ Ajouter fichiers" :
+        lang-index == 3 ? "+ Dateien" : "+ Add Files";
+    out property <string> network-streams-title:
+        lang-index == 1 ? "Flujos de red" :
+        lang-index == 2 ? "Flux réseau" :
+        lang-index == 3 ? "Netzwerkstreams" : "Network Streams";
+    out property <string> network-streams-desc:
+        lang-index == 1 ? "Reproduce transmisiones HTTP, HLS (.m3u8), RTSP o en vivo con libVLC." :
+        lang-index == 2 ? "Lisez des flux HTTP, HLS (.m3u8), RTSP ou en direct via libVLC." :
+        lang-index == 3 ? "HTTP-, HLS (.m3u8)-, RTSP- oder Live-Streams über libVLC abspielen." :
+        "Play HTTP, HLS (.m3u8), RTSP, or live media streams via libVLC.";
+
+    out property <string> tab-playback:
+        lang-index == 1 ? "Reprod." :
+        lang-index == 2 ? "Lecture" :
+        lang-index == 3 ? "Wiederg." : "Playback";
+    out property <string> tab-video:
+        lang-index == 1 ? "Video" :
+        lang-index == 2 ? "Vidéo" :
+        lang-index == 3 ? "Video" : "Video";
+    out property <string> tab-audio: "Audio";
+    out property <string> tab-sub:
+        lang-index == 1 ? "Subt." :
+        lang-index == 2 ? "Sous-t." :
+        lang-index == 3 ? "Untert." : "Sub";
+    out property <string> tab-queue:
+        lang-index == 1 ? "Cola" :
+        lang-index == 2 ? "File" :
+        lang-index == 3 ? "Warteschl." : "Queue";
+
+    // Drawer / Menu / Dialog strings
+    out property <string> speed-title:
+        lang-index == 1 ? "Velocidad" :
+        lang-index == 2 ? "Vitesse" :
+        lang-index == 3 ? "Geschwindigkeit" : "Speed";
+    out property <string> repeat-track:
+        lang-index == 1 ? "Repetir pista" :
+        lang-index == 2 ? "Répéter la piste" :
+        lang-index == 3 ? "Titel wiederholen" : "Repeat Track";
+    out property <string> shuffle-queue:
+        lang-index == 1 ? "Orden aleatorio" :
+        lang-index == 2 ? "Lecture aléatoire" :
+        lang-index == 3 ? "Zufallswiedergabe" : "Shuffle Queue";
+    out property <string> take-snapshot:
+        lang-index == 1 ? "Tomar captura" :
+        lang-index == 2 ? "Capture d'écran" :
+        lang-index == 3 ? "Schnappschuss" : "Take Snapshot";
+    out property <string> record-mkv:
+        lang-index == 1 ? "Grabar (.mkv)" :
+        lang-index == 2 ? "Enreg. (.mkv)" :
+        lang-index == 3 ? "Aufnahme (.mkv)" : "Record (.mkv)";
+    out property <string> stop-rec:
+        lang-index == 1 ? "Detener grab." :
+        lang-index == 2 ? "Arrêter enreg." :
+        lang-index == 3 ? "Stopp Aufn." : "Stop Rec";
+    out property <string> bookmarks-title:
+        lang-index == 1 ? "Marcadores (Ctrl+B)" :
+        lang-index == 2 ? "Signets (Ctrl+B)" :
+        lang-index == 3 ? "Lesezeichen (Ctrl+B)" : "Bookmarks (Ctrl+B)";
+    out property <string> add-short:
+        lang-index == 1 ? "+ Añadir" :
+        lang-index == 2 ? "+ Ajouter" :
+        lang-index == 3 ? "+ Neu" : "+ Add";
+    out property <string> bookmark-hint:
+        lang-index == 1 ? "Pulsa Ctrl+B al reproducir para guardar un marcador rápido." :
+        lang-index == 2 ? "Appuyez sur Ctrl+B pendant la lecture pour créer un signet." :
+        lang-index == 3 ? "Drücke Ctrl+B beim Abspielen für ein schnelles Lesezeichen." :
+        "Press Ctrl+B while watching to save a quick timestamp bookmark.";
+    out property <string> video-adjust-title:
+        lang-index == 1 ? "Ajustes de video" :
+        lang-index == 2 ? "Réglages vidéo" :
+        lang-index == 3 ? "Videoanpassungen" : "Video Adjustments";
+    out property <string> lbl-hue:
+        lang-index == 1 ? "Tono" :
+        lang-index == 2 ? "Teinte" :
+        lang-index == 3 ? "Farbton" : "Hue";
+    out property <string> lbl-brightness:
+        lang-index == 1 ? "Brillo" :
+        lang-index == 2 ? "Luminosité" :
+        lang-index == 3 ? "Helligkeit" : "Brightness";
+    out property <string> lbl-contrast:
+        lang-index == 1 ? "Contraste" :
+        lang-index == 2 ? "Contraste" :
+        lang-index == 3 ? "Kontrast" : "Contrast";
+    out property <string> lbl-saturation:
+        lang-index == 1 ? "Saturación" :
+        lang-index == 2 ? "Saturation" :
+        lang-index == 3 ? "Sättigung" : "Saturation";
+    out property <string> lbl-gamma: "Gamma";
+    out property <string> lbl-crop:
+        lang-index == 1 ? "Recorte" :
+        lang-index == 2 ? "Rognage" :
+        lang-index == 3 ? "Zuschnitt" : "Crop";
+    out property <string> lbl-aspect:
+        lang-index == 1 ? "Relación de aspecto" :
+        lang-index == 2 ? "Format d'image" :
+        lang-index == 3 ? "Seitenverhältnis" : "Aspect Ratio";
+    out property <string> reset-video-filters:
+        lang-index == 1 ? "Restablecer filtros" :
+        lang-index == 2 ? "Réinitialiser filtres" :
+        lang-index == 3 ? "Filter zurücksetzen" : "Reset Video Filters";
+    out property <string> lbl-equalizer:
+        lang-index == 1 ? "Ecualizador" :
+        lang-index == 2 ? "Égaliseur" :
+        lang-index == 3 ? "Equalizer" : "Equalizer";
+    out property <string> lbl-audio-tracks:
+        lang-index == 1 ? "Pistas de audio" :
+        lang-index == 2 ? "Pistes audio" :
+        lang-index == 3 ? "Audiospuren" : "Audio Tracks";
+    out property <string> play-media-audio-hint:
+        lang-index == 1 ? "Reproduce un archivo para listar pistas de audio" :
+        lang-index == 2 ? "Lancez un média pour lister les pistes audio" :
+        lang-index == 3 ? "Medien abspielen, um Audiospuren zu sehen" :
+        "Play media to list audio tracks";
+    out property <string> lbl-audio-delay:
+        lang-index == 1 ? "Retardo de audio" :
+        lang-index == 2 ? "Délai audio" :
+        lang-index == 3 ? "Audioverzögerung" : "Audio Delay";
+    out property <string> lbl-defaults:
+        lang-index == 1 ? "Pistas" :
+        lang-index == 2 ? "Pistes" :
+        lang-index == 3 ? "Spuren" : "Defaults";
+    out property <string> no-subs-hint:
+        lang-index == 1 ? "No hay subtítulos integrados" :
+        lang-index == 2 ? "Aucun sous-titre intégré détecté" :
+        lang-index == 3 ? "Keine eingebetteten Untertitel" :
+        "No embedded subtitles detected";
+    out property <string> load-sub-file:
+        lang-index == 1 ? "Cargar archivo de subtítulos..." :
+        lang-index == 2 ? "Charger un fichier de sous-titres..." :
+        lang-index == 3 ? "Untertiteldatei laden..." : "Load Subtitle File...";
+    out property <string> lbl-sync:
+        lang-index == 1 ? "Sincronización" :
+        lang-index == 2 ? "Synchronisation" :
+        lang-index == 3 ? "Synchronisierung" : "Synchronization";
+    out property <string> lbl-sub-delay:
+        lang-index == 1 ? "Retardo de subtítulos" :
+        lang-index == 2 ? "Délai sous-titres" :
+        lang-index == 3 ? "Untertitelverzögerung" : "Subtitle Track Delay";
+    out property <string> lbl-embedded-sub:
+        lang-index == 1 ? "Formato negrita" :
+        lang-index == 2 ? "Style intégré gras" :
+        lang-index == 3 ? "Fetter Untertitelstil" : "Embedded Sub Format";
+    out property <string> open-adv-settings:
+        lang-index == 1 ? "Abrir configuración avanzada" :
+        lang-index == 2 ? "Paramètres avancés" :
+        lang-index == 3 ? "Erweiterte Einstellungen" : "Open Advanced Settings";
+    out property <string> lbl-play-queue:
+        lang-index == 1 ? "Cola de reproducción" :
+        lang-index == 2 ? "File de lecture" :
+        lang-index == 3 ? "Wiedergabeliste" : "Play Queue";
+    out property <string> queue-empty:
+        lang-index == 1 ? "La cola está vacía — abre un archivo, carpeta o lista." :
+        lang-index == 2 ? "La file est vide — ouvrez un fichier, dossier ou playlist." :
+        lang-index == 3 ? "Warteschlange leer — öffne eine Datei, einen Ordner oder eine Liste." :
+        "Queue is empty — open a file, folder, or playlist.";
+
+    out property <string> menu-open-recent:
+        lang-index == 1 ? "Abrir recientes" :
+        lang-index == 2 ? "Ouvrir récents" :
+        lang-index == 3 ? "Zuletzt geöffnet" : "Open Recent";
+    out property <string> menu-shortcuts:
+        lang-index == 1 ? "Atajos de teclado" :
+        lang-index == 2 ? "Raccourcis clavier" :
+        lang-index == 3 ? "Tastenkürzel" : "Keyboard Shortcuts";
+    out property <string> menu-customize:
+        lang-index == 1 ? "Personalizar barra" :
+        lang-index == 2 ? "Personnaliser le lecteur" :
+        lang-index == 3 ? "Player anpassen" : "Customize Player";
+    out property <string> menu-about:
+        lang-index == 1 ? "Acerca de VLC" :
+        lang-index == 2 ? "À propos de VLC" :
+        lang-index == 3 ? "Über VLC" : "About VLC";
+    out property <string> menu-quit:
+        lang-index == 1 ? "Salir de VLC" :
+        lang-index == 2 ? "Quitter VLC" :
+        lang-index == 3 ? "VLC beenden" : "Quit VLC";
+    out property <string> menu-play:
+        lang-index == 1 ? "Reproducir" :
+        lang-index == 2 ? "Lire" :
+        lang-index == 3 ? "Wiedergabe" : "Play";
+    out property <string> menu-pause:
+        lang-index == 1 ? "Pausa" :
+        lang-index == 2 ? "Pause" :
+        lang-index == 3 ? "Pause" : "Pause";
+    out property <string> menu-stop:
+        lang-index == 1 ? "Detener" :
+        lang-index == 2 ? "Arrêter" :
+        lang-index == 3 ? "Stopp" : "Stop";
+    out property <string> menu-prev:
+        lang-index == 1 ? "Elemento anterior" :
+        lang-index == 2 ? "Élément précédent" :
+        lang-index == 3 ? "Vorheriger Titel" : "Previous Item";
+    out property <string> menu-next:
+        lang-index == 1 ? "Siguiente elemento" :
+        lang-index == 2 ? "Élément suivant" :
+        lang-index == 3 ? "Nächster Titel" : "Next Item";
+    out property <string> menu-start-rec:
+        lang-index == 1 ? "Grabar (.mkv)" :
+        lang-index == 2 ? "Enregistrer (.mkv)" :
+        lang-index == 3 ? "Aufnehmen (.mkv)" : "Start Recording (.mkv)";
+    out property <string> menu-stop-rec:
+        lang-index == 1 ? "Detener grabación" :
+        lang-index == 2 ? "Arrêter enregistrement" :
+        lang-index == 3 ? "Aufnahme stoppen" : "Stop Recording";
+    out property <string> menu-hide-ui:
+        lang-index == 1 ? "Ocultar interfaz" :
+        lang-index == 2 ? "Masquer l'interface" :
+        lang-index == 3 ? "UI ausblenden" : "Hide UI";
+    out property <string> menu-show-ui:
+        lang-index == 1 ? "Mostrar interfaz" :
+        lang-index == 2 ? "Afficher l'interface" :
+        lang-index == 3 ? "UI anzeigen" : "Show UI";
+    out property <string> menu-more-settings:
+        lang-index == 1 ? "Más ajustes" :
+        lang-index == 2 ? "Plus de paramètres" :
+        lang-index == 3 ? "Weitere Einstellungen" : "More Settings";
+    out property <string> menu-open-media:
+        lang-index == 1 ? "Abrir multimedia" :
+        lang-index == 2 ? "Ouvrir média" :
+        lang-index == 3 ? "Medien öffnen" : "Open Media";
+
+    out property <string> settings-title:
+        lang-index == 1 ? "Configuración" :
+        lang-index == 2 ? "Paramètres" :
+        lang-index == 3 ? "Einstellungen" : "Settings";
+    out property <string> settings-appearance:
+        lang-index == 1 ? "Apariencia" :
+        lang-index == 2 ? "Apparence" :
+        lang-index == 3 ? "Erscheinungsbild" : "Appearance";
+    out property <string> settings-language:
+        lang-index == 1 ? "Idioma de interfaz" :
+        lang-index == 2 ? "Langue de l'interface" :
+        lang-index == 3 ? "Sprache" : "Interface language";
+    out property <string> settings-theme:
+        lang-index == 1 ? "Tema" :
+        lang-index == 2 ? "Thème" :
+        lang-index == 3 ? "Design" : "Theme";
+    out property <string> settings-accent:
+        lang-index == 1 ? "Color de acento" :
+        lang-index == 2 ? "Couleur d'accentuation" :
+        lang-index == 3 ? "Akzentfarbe" : "Accent color";
+    out property <string> theme-dark:
+        lang-index == 1 ? "Oscuro" :
+        lang-index == 2 ? "Sombre" :
+        lang-index == 3 ? "Dunkel" : "Dark";
+    out property <string> theme-light:
+        lang-index == 1 ? "Claro" :
+        lang-index == 2 ? "Clair" :
+        lang-index == 3 ? "Hell" : "Light";
+    out property <string> theme-system:
+        lang-index == 1 ? "Sistema" :
+        lang-index == 2 ? "Système" :
+        lang-index == 3 ? "System" : "System";
+
+    out property <string> grp-app:
+        lang-index == 1 ? "Aplicación" :
+        lang-index == 2 ? "Application" :
+        lang-index == 3 ? "App" : "App";
+    out property <string> grp-media:
+        lang-index == 1 ? "Multimedia" :
+        lang-index == 2 ? "Média" :
+        lang-index == 3 ? "Medien" : "Media";
+    out property <string> grp-system:
+        lang-index == 1 ? "Sistema" :
+        lang-index == 2 ? "Système" :
+        lang-index == 3 ? "System" : "System";
+    out property <string> no-matching-settings:
+        lang-index == 1 ? "Sin ajustes coincidentes" :
+        lang-index == 2 ? "Aucun paramètre trouvé" :
+        lang-index == 3 ? "Keine Treffer" : "No matching settings";
+
+    out property <string> cat-general:
+        lang-index == 1 ? "General" :
+        lang-index == 2 ? "Général" :
+        lang-index == 3 ? "Allgemein" : "General";
+    out property <string> cat-interface:
+        lang-index == 1 ? "Interfaz" :
+        lang-index == 2 ? "Interface" :
+        lang-index == 3 ? "Oberfläche" : "Interface";
+    out property <string> cat-privacy:
+        lang-index == 1 ? "Privacidad" :
+        lang-index == 2 ? "Confidentialité" :
+        lang-index == 3 ? "Datenschutz" : "Privacy";
+    out property <string> cat-controls:
+        lang-index == 1 ? "Controles" :
+        lang-index == 2 ? "Contrôles" :
+        lang-index == 3 ? "Steuerung" : "Controls";
+    out property <string> cat-library:
+        lang-index == 1 ? "Biblioteca" :
+        lang-index == 2 ? "Bibliothèque" :
+        lang-index == 3 ? "Bibliothek" : "Library";
+    out property <string> cat-performance:
+        lang-index == 1 ? "Rendimiento" :
+        lang-index == 2 ? "Performance" :
+        lang-index == 3 ? "Leistung" : "Performance";
+    out property <string> cat-recording:
+        lang-index == 1 ? "Grabación" :
+        lang-index == 2 ? "Enregistrement" :
+        lang-index == 3 ? "Aufnahme" : "Recording";
+    out property <string> cat-extensions:
+        lang-index == 1 ? "Extensiones" :
+        lang-index == 2 ? "Extensions" :
+        lang-index == 3 ? "Erweiterungen" : "Extensions";
+
+    out property <string> hdr-general:
+        lang-index == 1 ? "Ajustes globales" :
+        lang-index == 2 ? "Paramètres globaux" :
+        lang-index == 3 ? "Globale Einstellungen" : "Global Settings";
+    out property <string> hdr-interface:
+        lang-index == 1 ? "Ajustes de interfaz" :
+        lang-index == 2 ? "Paramètres d'interface" :
+        lang-index == 3 ? "Oberflächeneinstellungen" : "Interface Settings";
+    out property <string> hdr-privacy:
+        lang-index == 1 ? "Ajustes de privacidad" :
+        lang-index == 2 ? "Confidentialité" :
+        lang-index == 3 ? "Datenschutz" : "Privacy Settings";
+    out property <string> hdr-controls:
+        lang-index == 1 ? "Controles y atajos" :
+        lang-index == 2 ? "Contrôles et raccourcis" :
+        lang-index == 3 ? "Steuerung & Kürzel" : "Controls & Shortcuts";
+    out property <string> hdr-playback:
+        lang-index == 1 ? "Reproducción predeterminada" :
+        lang-index == 2 ? "Lecture par défaut" :
+        lang-index == 3 ? "Wiedergabe-Standards" : "Playback Defaults";
+    out property <string> hdr-video:
+        lang-index == 1 ? "Video predeterminado" :
+        lang-index == 2 ? "Vidéo par défaut" :
+        lang-index == 3 ? "Video-Standards" : "Video Defaults";
+    out property <string> hdr-audio:
+        lang-index == 1 ? "Audio predeterminado" :
+        lang-index == 2 ? "Audio par défaut" :
+        lang-index == 3 ? "Audio-Standards" : "Audio Defaults";
+    out property <string> hdr-subtitles:
+        lang-index == 1 ? "Subtítulos predeterminados" :
+        lang-index == 2 ? "Sous-titres par défaut" :
+        lang-index == 3 ? "Untertitel-Standards" : "Subtitles Defaults";
+    out property <string> hdr-library:
+        lang-index == 1 ? "Biblioteca multimedia" :
+        lang-index == 2 ? "Médiathèque" :
+        lang-index == 3 ? "Medienbibliothek" : "Media Library";
+    out property <string> cat-playback:
+        lang-index == 1 ? "Reproducción" :
+        lang-index == 2 ? "Lecture" :
+        lang-index == 3 ? "Wiedergabe" : "Playback";
+    out property <string> cat-video:
+        lang-index == 1 ? "Video" :
+        lang-index == 2 ? "Vidéo" :
+        lang-index == 3 ? "Video" : "Video";
+    out property <string> cat-audio: "Audio";
+    out property <string> cat-subtitles:
+        lang-index == 1 ? "Subtítulos" :
+        lang-index == 2 ? "Sous-titres" :
+        lang-index == 3 ? "Untertitel" : "Subtitles";
+    out property <string> cat-network:
+        lang-index == 1 ? "Red" :
+        lang-index == 2 ? "Réseau" :
+        lang-index == 3 ? "Netzwerk" : "Network";
+    out property <string> hdr-network:
+        lang-index == 1 ? "Red" :
+        lang-index == 2 ? "Réseau" :
+        lang-index == 3 ? "Netzwerk" : "Network";
+    out property <string> hdr-performance:
+        lang-index == 1 ? "Rendimiento" :
+        lang-index == 2 ? "Performance" :
+        lang-index == 3 ? "Leistung" : "Performance";
+    out property <string> hdr-recording:
+        lang-index == 1 ? "Grabación" :
+        lang-index == 2 ? "Enregistrement" :
+        lang-index == 3 ? "Aufnahme" : "Recording";
+    out property <string> hdr-extensions:
+        lang-index == 1 ? "Extensiones" :
+        lang-index == 2 ? "Extensions" :
+        lang-index == 3 ? "Erweiterungen" : "Extensions";
+    out property <string> lbl-startup:
+        lang-index == 1 ? "Inicio" :
+        lang-index == 2 ? "Démarrage" :
+        lang-index == 3 ? "Start" : "Startup";
+    out property <string> lbl-diagnostics:
+        lang-index == 1 ? "Diagnóstico" :
+        lang-index == 2 ? "Diagnostics" :
+        lang-index == 3 ? "Diagnose" : "Diagnostics";
+    out property <string> btn-check-now:
+        lang-index == 1 ? "Comprobar" :
+        lang-index == 2 ? "Vérifier" :
+        lang-index == 3 ? "Prüfen" : "Check Now";
+    out property <string> network-url-lbl:
+        lang-index == 1 ? "URL de red" :
+        lang-index == 2 ? "URL réseau" :
+        lang-index == 3 ? "Netzwerk-URL" : "Network URL";
+    out property <string> network-url-hint:
+        lang-index == 1 ? "Introduce una URL válida (http://, https://, rtsp://, rtmp://, udp://)." :
+        lang-index == 2 ? "Saisissez une URL valide (http://, https://, rtsp://, rtmp://, udp://)." :
+        lang-index == 3 ? "Gültige Stream-URL eingeben (http://, https://, rtsp://, rtmp://, udp://)." :
+        "Enter a stream URL (http://, https://, rtsp://, rtmp://, udp://).";
+    out property <string> network-scheme-err:
+        lang-index == 1 ? "La URL debe empezar por http://, https://, rtsp://, rtmp://, mms:// o udp://" :
+        lang-index == 2 ? "L'URL doit commencer par http://, https://, rtsp://, rtmp://, mms:// ou udp://" :
+        lang-index == 3 ? "URL muss mit http://, https://, rtsp://, rtmp://, mms:// oder udp:// beginnen" :
+        "URL must start with http://, https://, rtsp://, rtmp://, mms://, or udp://";
+    out property <string> playlist-name-opt:
+        lang-index == 1 ? "Nombre de lista (opcional)" :
+        lang-index == 2 ? "Nom de playlist (optionnel)" :
+        lang-index == 3 ? "Wiedergabeliste (optional)" : "Playlist Name (optional)";
+    out property <string> playlist-details:
+        lang-index == 1 ? "Nombre de la lista" :
+        lang-index == 2 ? "Nom de la playlist" :
+        lang-index == 3 ? "Listenname" : "Playlist Details";
+    out property <string> col-action:
+        lang-index == 1 ? "Acción" :
+        lang-index == 2 ? "Action" :
+        lang-index == 3 ? "Aktion" : "Action";
+    out property <string> col-hotkey:
+        lang-index == 1 ? "Atajo" :
+        lang-index == 2 ? "Raccourci" :
+        lang-index == 3 ? "Tastenkürzel" : "Hotkey";
+    out property <string> col-global-hotkey:
+        lang-index == 1 ? "Atajo global" :
+        lang-index == 2 ? "Raccourci global" :
+        lang-index == 3 ? "Global" : "Global Hotkey";
+    out property <string> no-matching-shortcuts:
+        lang-index == 1 ? "Sin atajos coincidentes" :
+        lang-index == 2 ? "Aucun raccourci trouvé" :
+        lang-index == 3 ? "Keine passenden Kürzel" : "No matching shortcuts";
+    out property <string> customize-desc:
+        lang-index == 1 ? "Haz clic en un botón para añadirlo o quitarlo de la barra de reproducción." :
+        lang-index == 2 ? "Cliquez sur une tuile pour l'ajouter ou la retirer de la barre du lecteur." :
+        lang-index == 3 ? "Klicke auf eine Schaltfläche, um sie der Steuerleiste hinzuzufügen oder zu entfernen." :
+        "Click any button tile below to add or remove it from your player control bar.";
+    out property <string> onboarding-desc:
+        lang-index == 1 ? "VLC es un reproductor multimedia libre y multiplataforma compatible con la mayoría de archivos, discos y protocolos de transmisión." :
+        lang-index == 2 ? "VLC est un lecteur multimédia libre et multiplateforme compatible avec la plupart des fichiers, disques et flux réseau." :
+        lang-index == 3 ? "VLC ist ein freier, plattformübergreifender Mediaplayer für nahezu alle Mediendateien, Discs und Streaming-Protokolle." :
+        "VLC is a free and open source cross-platform multimedia player and framework that plays most multimedia files as well as DVDs, Audio CDs, VCDs, and various streaming protocols.";
+    out property <string> onboarding-choose-folder:
+        lang-index == 1 ? "Elige una carpeta multimedia para comenzar" :
+        lang-index == 2 ? "Choisissez un dossier multimédia pour commencer" :
+        lang-index == 3 ? "Wähle einen Medienordner für den Start" :
+        "Choose a Media Folder to get started with";
+    out property <string> about-desc:
+        lang-index == 1 ? "Basado en libVLC con interfaz personalizada en Slint para Windows." :
+        lang-index == 2 ? "Basé sur libVLC avec interface Slint personnalisée pour Windows." :
+        lang-index == 3 ? "Basiert auf libVLC mit eigener Slint-Windows-Oberfläche." :
+        "Built on libVLC media engine with custom Slint Windows UI.";
+
+    out property <string> btn-cancel:
+        lang-index == 1 ? "Cancelar" :
+        lang-index == 2 ? "Annuler" :
+        lang-index == 3 ? "Abbrechen" : "Cancel";
+    out property <string> btn-save:
+        lang-index == 1 ? "Guardar" :
+        lang-index == 2 ? "Enregistrer" :
+        lang-index == 3 ? "Speichern" : "Save";
+    out property <string> btn-close:
+        lang-index == 1 ? "Cerrar" :
+        lang-index == 2 ? "Fermer" :
+        lang-index == 3 ? "Schließen" : "Close";
+    out property <string> btn-confirm:
+        lang-index == 1 ? "Confirmar" :
+        lang-index == 2 ? "Confirmer" :
+        lang-index == 3 ? "Bestätigen" : "Confirm";
+    out property <string> btn-browse:
+        lang-index == 1 ? "Examinar" :
+        lang-index == 2 ? "Parcourir" :
+        lang-index == 3 ? "Durchsuchen" : "Browse";
+    out property <string> btn-open:
+        lang-index == 1 ? "Abrir" :
+        lang-index == 2 ? "Ouvrir" :
+        lang-index == 3 ? "Öffnen" : "Open";
+    out property <string> btn-play-stream:
+        lang-index == 1 ? "Reproducir" :
+        lang-index == 2 ? "Lire le flux" :
+        lang-index == 3 ? "Abspielen" : "Play Stream";
+    out property <string> welcome-title:
+        lang-index == 1 ? "¡Bienvenido a VLC!" :
+        lang-index == 2 ? "Bienvenue dans VLC !" :
+        lang-index == 3 ? "Willkommen bei VLC!" : "Welcome to VLC!";
+    out property <string> get-started:
+        lang-index == 1 ? "Comenzar" :
+        lang-index == 2 ? "Commencer" :
+        lang-index == 3 ? "Loslegen" : "Get Started";
+}

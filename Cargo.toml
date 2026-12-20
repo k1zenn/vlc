@@ -1,0 +1,17 @@
+[workspace]
+
+[package]
+name = "vlc-redesign"
+version = "0.1.0"
+edition = "2024"
+description = "Rust + Slint + libVLC recreation of the VLC Redesign Figma UI for Windows"
+
+[dependencies]
+slint = { version = "1.19", features = ["backend-winit", "renderer-femtovg", "renderer-software", "unstable-winit-030"] }
+libloading = "0.9"
+rfd = "0.18"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+
+[build-dependencies]
+slint-build = "1.19"

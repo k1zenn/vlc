@@ -1,0 +1,1054 @@
+import { Theme } from "theme.slint";
+import { Strings } from "i18n.slint";
+import { IconGlyph } from "icons.slint";
+import { IconBtn } from "controls.slint";
+import { MediaItemData, PlaylistItemData, BreadcrumbItem } from "types.slint";
+
+component MediaGridCard inherits Rectangle {
+    in property <MediaItemData> item;
+    in property <bool> is-current: false;
+    callback clicked();
+
+    height: item.is-audio && !item.is-folder ? 196px : 158px;
+    border-radius: 10px;
+    background: ta.has-hover ? Theme.bg-elevated : transparent;
+    clip: true;
+
+    VerticalLayout {
+        padding: 6px;
+        spacing: 7px;
+
+        Rectangle {
+            height: item.is-audio && !item.is-folder ? 142px : 112px;
+            border-radius: 8px;
+            background: Theme.bg-panel;
+            border-width: 1px;
+            border-color: is-current ? Theme.accent : (ta.has-hover ? Theme.divider-bright : Theme.divider);
+            clip: true;
+
+            // Stylized placeholder artwork matching dark/light Figma cards
+            Rectangle {
+                width: parent.width;
+                height: parent.height;
+                background: item.is-folder
+                    ? Theme.bg-elevated
+                    : (Theme.is-light
+                        ? (item.is-audio ? #DFECE4 : #E7E7E7)
+                        : (item.is-audio ? #111815 : #060606));
+
+                IconGlyph {
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    name: item.is-folder ? "folder" : (item.is-audio ? "music" : "videos");
+                    size: item.is-folder ? 30px : 32px;
+                    color: is-current ? Theme.accent : (item.is-audio ? (Theme.is-light ? #1B8A49 : #32C971) : Theme.fg-muted);
+                }
+
+                if !item.is-folder && item.duration-str != "" : Rectangle {
+                    x: parent.width - self.width - 7px;
+                    y: parent.height - self.height - 9px;
+                    width: dur-txt.preferred-width + 10px;
+                    height: 18px;
+                    border-radius: 4px;
+                    background: #000000B8;
+                    dur-txt := Text {
+                        width: parent.width;
+                        height: parent.height;
+                        text: item.duration-str;
+                        font-size: 10px;
+                        color: #EAEAEA;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+
+            // Orange progress bar along bottom edge (like The_Wand_S01E01..04)
+            if !item.is-folder && item.progress > 0.01 : Rectangle {
+                x: 0px;
+                y: parent.height - 3px;
+                width: Math.clamp(item.progress, 0.0, 1.0) * parent.width;
+                height: 3px;
+                background: Theme.accent;
+            }
+        }
+
+        Text {
+            text: item.name;
+            font-size: 12px;
+            font-weight: is-current ? 600 : 400;
+            color: is-current ? Theme.accent : Theme.fg-secondary;
+            overflow: elide;
+        }
+
+        if item.is-audio && item.artist != "" : Text {
+            text: item.artist;
+            font-size: 11px;
+            color: Theme.fg-muted;
+            overflow: elide;
+        }
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component MediaListRow inherits Rectangle {
+    in property <MediaItemData> item;
+    in property <bool> is-current: false;
+    callback clicked();
+
+    height: 44px;
+    border-radius: 7px;
+    background: is-current ? Theme.bg-elevated : (ta.has-hover ? Theme.bg-panel : transparent);
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 12px;
+        spacing: 12px;
+
+        // Compact 16:9 mini-thumbnail like player_4.png / player_light.png
+        Rectangle {
+            y: 7px;
+            width: 44px;
+            height: 30px;
+            border-radius: 4px;
+            background: item.is-folder ? Theme.bg-elevated : (Theme.is-light ? #E7E7E7 : #080808);
+            border-width: 1px;
+            border-color: is-current ? Theme.accent : Theme.divider;
+            clip: true;
+
+            IconGlyph {
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                name: item.is-folder ? "folder" : (item.is-audio ? "music" : "play");
+                size: 14px;
+                color: is-current ? Theme.accent : Theme.fg-muted;
+                filled: is-current && !item.is-folder;
+            }
+
+            if !item.is-folder && item.progress > 0.01 : Rectangle {
+                x: 0px;
+                y: parent.height - 2px;
+                width: Math.clamp(item.progress, 0.0, 1.0) * parent.width;
+                height: 2px;
+                background: Theme.accent;
+            }
+        }
+
+        Text {
+            horizontal-stretch: 1;
+            text: item.name;
+            font-size: 12.5px;
+            font-weight: is-current ? 600 : 400;
+            color: is-current ? Theme.accent : Theme.fg-primary;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+
+        if item.folder != "" : Text {
+            width: 110px;
+            text: item.folder;
+            font-size: 11.5px;
+            color: Theme.fg-muted;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+
+        Text {
+            width: 68px;
+            text: item.is-folder ? Strings.label-folder : (item.duration-str != "" ? item.duration-str : (item.is-audio ? Strings.label-audio : Strings.label-video));
+            font-size: 11.5px;
+            color: Theme.fg-muted;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+        }
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component FloatingMiniPlayer inherits Rectangle {
+    in property <image> video-frame;
+    in property <bool> has-frame: false;
+    in property <bool> using-native-hwnd: false;
+    in property <bool> native-preview-active: false;
+    in property <bool> is-playing: false;
+    in property <bool> is-audio: false;
+    in property <string> title: "";
+    in property <string> folder: "";
+    in property <string> artist: "";
+    in property <float> progress: 0.0;
+
+    out property <length> preview-x: f-preview.absolute-position.x;
+    out property <length> preview-y: f-preview.absolute-position.y;
+    out property <length> preview-w: f-preview.width;
+    out property <length> preview-h: f-preview.height;
+
+    callback restore-player();
+    callback toggle-play();
+    callback open-queue();
+    callback toggle-dock();
+
+    width: 264px;
+    height: 214px;
+    border-radius: 12px;
+    background: Theme.bg-surface;
+    border-width: 1px;
+    border-color: Theme.divider-bright;
+    drop-shadow-blur: 24px;
+    drop-shadow-color: #00000090;
+    drop-shadow-offset-y: 8px;
+
+    TouchArea {}
+
+    VerticalLayout {
+        padding: 9px;
+        spacing: 7px;
+
+        f-preview := Rectangle {
+            height: 126px;
+            border-radius: 8px;
+            background: (native-preview-active && !is-audio) ? #000000 : Theme.bg-stage;
+            clip: true;
+
+            if !using-native-hwnd && has-frame : Image {
+                width: parent.width;
+                height: parent.height;
+                source: video-frame;
+                image-fit: contain;
+            }
+
+            if (!native-preview-active && (using-native-hwnd || !has-frame)) || is-audio : Rectangle {
+                width: parent.width;
+                height: parent.height;
+                background: Theme.bg-panel;
+                IconGlyph {
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    name: is-audio ? "music" : "videos";
+                    size: 28px;
+                    color: Theme.accent;
+                }
+            }
+
+            Rectangle {
+                width: parent.width;
+                height: parent.height;
+                background: (!native-preview-active && f-ta.has-hover) ? #00000050 : transparent;
+
+                f-ta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.restore-player(); }
+                }
+            }
+        }
+
+        Rectangle {
+            height: 6px;
+            border-radius: 3px;
+            background: Theme.bg-input;
+            clip: true;
+            Rectangle {
+                x: 0px;
+                width: Math.clamp(progress, 0.0, 1.0) * parent.width;
+                height: parent.height;
+                background: Theme.accent;
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 4px;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 3px;
+                Text {
+                    text: title != "" ? title : Strings.now-playing;
+                    font-size: 12px;
+                    font-weight: 500;
+                    color: Theme.fg-primary;
+                    overflow: elide;
+                    TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.restore-player(); }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text {
+                        text: folder != "" ? folder : Strings.label-media;
+                        font-size: 11px;
+                        color: Theme.fg-muted;
+                        overflow: elide;
+                    }
+                    if artist != "" : Text {
+                        text: artist;
+                        font-size: 11px;
+                        color: Theme.fg-muted;
+                        overflow: elide;
+                    }
+                }
+            }
+            IconBtn {
+                icon: is-playing ? "pause" : "play";
+                icon-size: 14px;
+                clicked => { root.toggle-play(); }
+            }
+            IconBtn {
+                icon: "sidebar";
+                icon-size: 13px;
+                clicked => { root.toggle-dock(); }
+            }
+            IconBtn {
+                icon: "queue";
+                icon-size: 14px;
+                clicked => { root.open-queue(); }
+            }
+        }
+    }
+}
+
+export component BrowserView inherits Rectangle {
+    in property <int> active-section: 0;
+    in property <[BreadcrumbItem]> breadcrumbs: [];
+    in property <[MediaItemData]> browser-items: [];
+    in property <[int]> grid-row-indices: [];
+    in property <[MediaItemData]> continue-watching: [];
+    in property <[MediaItemData]> listen-again: [];
+    in property <[MediaItemData]> frequent-folders: [];
+    in property <[PlaylistItemData]> playlists: [];
+    in property <string> selected-playlist-id: "";
+    in property <string> current-media-path: "";
+    in-out property <bool> grid-view: true;
+    in-out property <int> sort-mode: 0;
+    in-out property <string> search-query: "";
+    in property <bool> can-go-back: false;
+    in property <bool> can-go-forward: false;
+
+    // Floating miniplayer state
+    in property <bool> has-active-media: false;
+    in property <bool> miniplayer-floating: false;
+    in property <image> video-frame;
+    in property <bool> has-frame: false;
+    in property <bool> using-native-hwnd: false;
+    in property <bool> native-preview-active: false;
+    in property <bool> is-playing: false;
+    in property <bool> is-audio: false;
+    in property <string> media-title: "";
+    in property <string> media-folder: "";
+    in property <string> media-artist: "";
+    in property <float> progress: 0.0;
+    out property <bool> input-focused: search-input.has-focus;
+    out property <length> mini-x: float-mini.preview-x;
+    out property <length> mini-y: float-mini.preview-y;
+    out property <length> mini-w: float-mini.preview-w;
+    out property <length> mini-h: float-mini.preview-h;
+
+    callback go-back();
+    callback go-forward();
+    callback navigate-breadcrumb(string);
+    callback cycle-sort();
+    callback search-changed(string);
+    callback open-add-item();
+    callback open-file-dialog();
+    callback open-folder-dialog();
+    callback open-network-dialog();
+    callback open-item(MediaItemData);
+    callback select-section(int);
+    callback create-playlist();
+    callback select-playlist(string);
+    callback add-files-to-playlist();
+    callback restore-player();
+    callback toggle-play();
+    callback open-queue();
+    callback toggle-miniplayer-dock();
+
+    background: Theme.bg-base;
+
+    VerticalLayout {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
+        // Top Browser Header Bar
+        Rectangle {
+            height: 48px;
+            background: Theme.bg-base;
+
+            Rectangle {
+                y: parent.height - 1px;
+                width: parent.width;
+                height: 1px;
+                background: Theme.divider;
+            }
+
+            HorizontalLayout {
+                x: 0px;
+                y: 0px;
+                width: parent.width;
+                height: parent.height;
+                padding-left: 16px;
+                padding-right: 16px;
+                spacing: 8px;
+
+                IconBtn {
+                    y: 9px;
+                    icon: "arrow-left";
+                    icon-size: 14px;
+                    icon-color: can-go-back ? Theme.fg-secondary : Theme.fg-dim;
+                    clicked => { root.go-back(); }
+                }
+
+                IconBtn {
+                    y: 9px;
+                    icon: "arrow-right";
+                    icon-size: 14px;
+                    icon-color: can-go-forward ? Theme.fg-secondary : Theme.fg-dim;
+                    clicked => { root.go-forward(); }
+                }
+
+                // Breadcrumbs
+                Rectangle {
+                    horizontal-stretch: 1;
+                    min-width: 56px;
+                    height: 48px;
+                    clip: true;
+                    HorizontalLayout {
+                        spacing: 4px;
+                        alignment: start;
+
+                        for crumb[idx] in breadcrumbs : HorizontalLayout {
+                            spacing: 4px;
+                            if idx > 0 : Rectangle {
+                                width: 12px;
+                                height: 48px;
+                                IconGlyph {
+                                    y: 18px;
+                                    name: "chevron-right";
+                                    size: 12px;
+                                    color: Theme.fg-muted;
+                                }
+                            }
+                            Rectangle {
+                                width: ctxt.preferred-width + 12px;
+                                height: 28px;
+                                y: 10px;
+                                border-radius: 5px;
+                                background: cta.has-hover ? Theme.bg-elevated : transparent;
+                                ctxt := Text {
+                                    width: parent.width;
+                                    height: parent.height;
+                                    text: crumb.label;
+                                    font-size: 13px;
+                                    font-weight: idx == breadcrumbs.length - 1 ? 600 : 400;
+                                    color: idx == breadcrumbs.length - 1 ? Theme.fg-primary : Theme.fg-secondary;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                                cta := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { root.navigate-breadcrumb(crumb.path); }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if active-section != 0 : Text {
+                    text: Strings.format-items(browser-items.length);
+                    font-size: 12px;
+                    color: Theme.fg-muted;
+                    vertical-alignment: center;
+                }
+
+                IconBtn {
+                    y: 9px;
+                    icon: "sort";
+                    icon-size: 14px;
+                    active: sort-mode != 0;
+                    clicked => { root.cycle-sort(); }
+                }
+
+                IconBtn {
+                    y: 9px;
+                    icon: grid-view ? "grid" : "list";
+                    icon-size: 14px;
+                    clicked => { root.grid-view = !root.grid-view; }
+                }
+
+                // Search Pill
+                Rectangle {
+                    y: 9px;
+                    width: Math.clamp(root.width * 0.24, 96px, 210px);
+                    height: 30px;
+                    border-radius: 7px;
+                    background: Theme.bg-surface;
+                    border-width: 1px;
+                    border-color: search-input.has-focus ? Theme.accent : Theme.divider;
+
+                    HorizontalLayout {
+                        padding-left: 9px;
+                        padding-right: 9px;
+                        spacing: 6px;
+
+                        Rectangle {
+                            width: 14px;
+                            height: 30px;
+                            IconGlyph {
+                                y: 8px;
+                                name: "search";
+                                size: 13px;
+                                color: Theme.fg-muted;
+                            }
+                        }
+
+                        search-input := TextInput {
+                            horizontal-stretch: 1;
+                            height: 30px;
+                            text <=> root.search-query;
+                            font-size: 12px;
+                            color: Theme.fg-primary;
+                            vertical-alignment: center;
+                            edited => { root.search-changed(self.text); }
+                        }
+                    }
+
+                    if search-input.text == "" : Text {
+                        x: 29px;
+                        width: parent.width - 38px;
+                        height: 30px;
+                        text: Strings.search-placeholder;
+                        font-size: 12px;
+                        color: Theme.fg-muted;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                }
+
+                IconBtn {
+                    y: 9px;
+                    icon: "add";
+                    icon-size: 15px;
+                    clicked => { root.open-add-item(); }
+                }
+
+                if has-active-media : IconBtn {
+                    y: 9px;
+                    icon: "pip";
+                    icon-size: 14px;
+                    active: !miniplayer-floating;
+                    clicked => { root.toggle-miniplayer-dock(); }
+                }
+            }
+        }
+
+        // Scrollable Body
+        Flickable {
+            vertical-stretch: 1;
+            content-height: content-col.preferred-height + 40px;
+
+            content-col := VerticalLayout {
+                width: root.width;
+                padding: 22px;
+                spacing: 24px;
+                alignment: start;
+
+                // HOME VIEW (Continue Watching / Listen Again / Frequently Visited Folders)
+                if active-section == 0 : VerticalLayout {
+                    spacing: 24px;
+
+                    // Quick Action strip when library has few items or for convenience
+                    HorizontalLayout {
+                        spacing: 8px;
+                        alignment: start;
+
+                        for act in [
+                            { id: "file", label: Strings.open-files, icon: "videos" },
+                            { id: "folder", label: Strings.add-folder, icon: "folder" },
+                            { id: "stream", label: root.width < 580px ? Strings.network-stream-short : Strings.open-network, icon: "network" },
+                        ] : Rectangle {
+                            width: act-lbl.preferred-width + 38px;
+                            height: 34px;
+                            border-radius: 7px;
+                            background: act-ta.has-hover ? Theme.bg-elevated : Theme.bg-surface;
+                            border-width: 1px;
+                            border-color: Theme.divider;
+
+                            HorizontalLayout {
+                                padding-left: 11px;
+                                padding-right: 12px;
+                                spacing: 7px;
+                                Rectangle {
+                                    width: 14px;
+                                    height: 34px;
+                                    IconGlyph {
+                                        y: 10px;
+                                        name: act.icon;
+                                        size: 14px;
+                                        color: Theme.accent;
+                                    }
+                                }
+                                act-lbl := Text {
+                                    text: act.label;
+                                    font-size: 12px;
+                                    font-weight: 500;
+                                    color: Theme.fg-primary;
+                                    vertical-alignment: center;
+                                }
+                            }
+
+                            act-ta := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => {
+                                    if (act.id == "file") { root.open-file-dialog(); }
+                                    else if (act.id == "folder") { root.open-folder-dialog(); }
+                                    else { root.open-network-dialog(); }
+                                }
+                            }
+                        }
+                    }
+
+                    // Continue Watching
+                    VerticalLayout {
+                        spacing: 12px;
+                        Rectangle {
+                            height: 24px;
+                            HorizontalLayout {
+                                spacing: 6px;
+                                alignment: start;
+                                Text {
+                                    text: Strings.continue-watching;
+                                    font-size: 15px;
+                                    font-weight: 500;
+                                    color: Theme.fg-primary;
+                                    vertical-alignment: center;
+                                }
+                                Rectangle {
+                                    width: 16px;
+                                    height: 24px;
+                                    IconGlyph {
+                                        y: 5px;
+                                        name: "chevron-right";
+                                        size: 14px;
+                                        color: Theme.fg-secondary;
+                                    }
+                                }
+                            }
+                            TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.select-section(1); }
+                            }
+                        }
+
+                        if continue-watching.length == 0 : Rectangle {
+                            height: 92px;
+                            border-radius: 10px;
+                            background: Theme.bg-surface;
+                            border-width: 1px;
+                            border-color: Theme.divider;
+                            Text {
+                                width: parent.width;
+                                height: parent.height;
+                                text: Strings.empty-videos;
+                                font-size: 12.5px;
+                                color: Theme.fg-muted;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+
+                        if continue-watching.length > 0 : HorizontalLayout {
+                            spacing: 12px;
+                            alignment: start;
+                            for item in continue-watching : MediaGridCard {
+                                width: Math.clamp((root.width - 44px - 36px) / 4, 108px, 196px);
+                                height: 158px;
+                                item: item;
+                                is-current: item.path == current-media-path;
+                                clicked => { root.open-item(item); }
+                            }
+                        }
+                    }
+
+                    // Listen Again
+                    VerticalLayout {
+                        spacing: 12px;
+                        Rectangle {
+                            height: 24px;
+                            HorizontalLayout {
+                                spacing: 6px;
+                                alignment: start;
+                                Text {
+                                    text: Strings.listen-again;
+                                    font-size: 15px;
+                                    font-weight: 500;
+                                    color: Theme.fg-primary;
+                                    vertical-alignment: center;
+                                }
+                                Rectangle {
+                                    width: 16px;
+                                    height: 24px;
+                                    IconGlyph {
+                                        y: 5px;
+                                        name: "chevron-right";
+                                        size: 14px;
+                                        color: Theme.fg-secondary;
+                                    }
+                                }
+                            }
+                            TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.select-section(2); }
+                            }
+                        }
+
+                        if listen-again.length == 0 : Rectangle {
+                            height: 84px;
+                            border-radius: 10px;
+                            background: Theme.bg-surface;
+                            border-width: 1px;
+                            border-color: Theme.divider;
+                            Text {
+                                width: parent.width;
+                                height: parent.height;
+                                text: Strings.empty-audio;
+                                font-size: 12.5px;
+                                color: Theme.fg-muted;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+
+                        if listen-again.length > 0 : HorizontalLayout {
+                            spacing: 12px;
+                            alignment: start;
+                            for item in listen-again : MediaGridCard {
+                                width: Math.clamp((root.width - 44px - 48px) / 5, 92px, 156px);
+                                height: 196px;
+                                item: item;
+                                is-current: item.path == current-media-path;
+                                clicked => { root.open-item(item); }
+                            }
+                        }
+                    }
+
+                    // Frequently Visited Folders
+                    VerticalLayout {
+                        spacing: 12px;
+                        Rectangle {
+                            height: 24px;
+                            HorizontalLayout {
+                                spacing: 6px;
+                                alignment: start;
+                                Text {
+                                    text: Strings.frequent-folders;
+                                    font-size: 15px;
+                                    font-weight: 500;
+                                    color: Theme.fg-primary;
+                                    vertical-alignment: center;
+                                }
+                                Rectangle {
+                                    width: 16px;
+                                    height: 24px;
+                                    IconGlyph {
+                                        y: 5px;
+                                        name: "chevron-right";
+                                        size: 14px;
+                                        color: Theme.fg-secondary;
+                                    }
+                                }
+                            }
+                            TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.select-section(1); }
+                            }
+                        }
+
+                        if frequent-folders.length == 0 : Rectangle {
+                            height: 84px;
+                            border-radius: 10px;
+                            background: Theme.bg-surface;
+                            border-width: 1px;
+                            border-color: Theme.divider;
+                            Text {
+                                width: parent.width;
+                                height: parent.height;
+                                text: Strings.empty-folders;
+                                font-size: 12.5px;
+                                color: Theme.fg-muted;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+
+                        if frequent-folders.length > 0 : HorizontalLayout {
+                            spacing: 12px;
+                            alignment: start;
+                            for item in frequent-folders : MediaGridCard {
+                                width: Math.clamp((root.width - 44px - 36px) / 4, 108px, 184px);
+                                height: 158px;
+                                item: item;
+                                clicked => { root.open-item(item); }
+                            }
+                        }
+                    }
+                }
+
+                // PLAYLISTS HEADER BAR when section == 4
+                if active-section == 4 : HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+
+                    Rectangle {
+                        horizontal-stretch: 0;
+                        width: Math.max(120px, new-pl-lbl.preferred-width + 44px);
+                        height: 34px;
+                        border-radius: 7px;
+                        background: Theme.accent;
+                        HorizontalLayout {
+                            padding-left: 12px;
+                            padding-right: 12px;
+                            spacing: 6px;
+                            alignment: center;
+                            Rectangle {
+                                width: 14px;
+                                height: 34px;
+                                IconGlyph {
+                                    y: 10px;
+                                    name: "add";
+                                    size: 14px;
+                                    color: Theme.accent-fg;
+                                }
+                            }
+                            new-pl-lbl := Text {
+                                text: Strings.new-playlist;
+                                font-size: 12px;
+                                font-weight: 600;
+                                color: Theme.accent-fg;
+                                vertical-alignment: center;
+                            }
+                        }
+                        TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.create-playlist(); }
+                        }
+                    }
+
+                    Flickable {
+                        horizontal-stretch: 1;
+                        min-width: 0px;
+                        height: 34px;
+                        content-width: pl-chips.preferred-width;
+                        content-height: 34px;
+
+                        pl-chips := HorizontalLayout {
+                            height: 34px;
+                            spacing: 8px;
+                            alignment: start;
+
+                            for pl in playlists : Rectangle {
+                                width: pl-name.preferred-width + 38px;
+                                height: 34px;
+                                border-radius: 7px;
+                                background: pl.id == selected-playlist-id ? Theme.bg-elevated : Theme.bg-surface;
+                                border-width: 1px;
+                                border-color: pl.id == selected-playlist-id ? Theme.accent : Theme.divider;
+                                pl-name := Text {
+                                    width: parent.width;
+                                    height: parent.height;
+                                    text: pl.name + " (" + pl.count + ")";
+                                    font-size: 12px;
+                                    color: pl.id == selected-playlist-id ? Theme.fg-primary : Theme.fg-secondary;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                                TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { root.select-playlist(pl.id); }
+                                }
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        horizontal-stretch: 0;
+                        width: Math.max(108px, add-pl-lbl.preferred-width + 24px);
+                        height: 34px;
+                        border-radius: 7px;
+                        background: Theme.bg-surface;
+                        border-width: 1px;
+                        border-color: Theme.divider;
+                        add-pl-lbl := Text {
+                            width: parent.width;
+                            height: parent.height;
+                            text: Strings.add-files-short;
+                            font-size: 12px;
+                            color: Theme.fg-primary;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.add-files-to-playlist(); }
+                        }
+                    }
+                }
+
+                // NETWORK HEADER BAR when section == 3
+                if active-section == 3 : Rectangle {
+                    height: 68px;
+                    border-radius: 10px;
+                    background: Theme.bg-surface;
+                    border-width: 1px;
+                    border-color: Theme.divider;
+
+                    HorizontalLayout {
+                        padding-left: 16px;
+                        padding-right: 16px;
+                        spacing: 12px;
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            min-width: 0px;
+                            alignment: center;
+                            spacing: 3px;
+                            Text {
+                                text: Strings.network-streams-title;
+                                font-size: 14px;
+                                font-weight: 600;
+                                color: Theme.fg-primary;
+                                overflow: elide;
+                            }
+                            Text {
+                                text: Strings.network-streams-desc;
+                                font-size: 12px;
+                                color: Theme.fg-muted;
+                                overflow: elide;
+                            }
+                        }
+                        Rectangle {
+                            horizontal-stretch: 0;
+                            y: 17px;
+                            width: Math.max(150px, net-btn-lbl.preferred-width + 26px);
+                            height: 34px;
+                            border-radius: 7px;
+                            background: Theme.accent;
+                            net-btn-lbl := Text {
+                                width: parent.width;
+                                height: parent.height;
+                                text: Strings.open-network;
+                                font-size: 12px;
+                                font-weight: 600;
+                                color: Theme.accent-fg;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                            TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.open-network-dialog(); }
+                            }
+                        }
+                    }
+                }
+
+                // BROWSER ITEMS (Videos, Music, Network, Playlists, Recent)
+                if active-section != 0 : VerticalLayout {
+                    spacing: 10px;
+
+                    if browser-items.length == 0 : Rectangle {
+                        height: 150px;
+                        border-radius: 10px;
+                        background: Theme.bg-surface;
+                        border-width: 1px;
+                        border-color: Theme.divider;
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: 8px;
+                            padding-left: 16px;
+                            padding-right: 16px;
+                            Text {
+                                text: Strings.empty-section-title;
+                                font-size: 14px;
+                                font-weight: 500;
+                                color: Theme.fg-primary;
+                                horizontal-alignment: center;
+                            }
+                            Text {
+                                text: Strings.empty-section-hint;
+                                font-size: 12px;
+                                color: Theme.fg-muted;
+                                horizontal-alignment: center;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+
+                    // Grid Layout (4 columns responsive wrap with full dynamic row range & audio-aware row height)
+                    if browser-items.length > 0 && grid-view : VerticalLayout {
+                        spacing: 12px;
+                        for row-idx in grid-row-indices : Rectangle {
+                            property <bool> row-vis: row-idx * 4 < browser-items.length;
+                            property <bool> has-audio:
+                                (row-idx * 4 + 0 < browser-items.length && browser-items[row-idx * 4 + 0].is-audio && !browser-items[row-idx * 4 + 0].is-folder) ||
+                                (row-idx * 4 + 1 < browser-items.length && browser-items[row-idx * 4 + 1].is-audio && !browser-items[row-idx * 4 + 1].is-folder) ||
+                                (row-idx * 4 + 2 < browser-items.length && browser-items[row-idx * 4 + 2].is-audio && !browser-items[row-idx * 4 + 2].is-folder) ||
+                                (row-idx * 4 + 3 < browser-items.length && browser-items[row-idx * 4 + 3].is-audio && !browser-items[row-idx * 4 + 3].is-folder);
+                            property <length> row-h: has-audio ? 204px : 166px;
+                            visible: row-vis;
+                            height: row-vis ? row-h : 0px;
+                            HorizontalLayout {
+                                spacing: 12px;
+                                for col in [0, 1, 2, 3] : Rectangle {
+                                    horizontal-stretch: 1;
+                                    height: row-h;
+                                    if row-idx * 4 + col < browser-items.length : MediaGridCard {
+                                        y: 0px;
+                                        width: parent.width;
+                                        item: browser-items[row-idx * 4 + col];
+                                        is-current: browser-items[row-idx * 4 + col].path == current-media-path;
+                                        clicked => { root.open-item(browser-items[row-idx * 4 + col]); }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Compact Multi-Row List Layout (like player_4.png)
+                    if browser-items.length > 0 && !grid-view : VerticalLayout {
+                        spacing: 4px;
+                        for item in browser-items : MediaListRow {
+                            item: item;
+                            is-current: item.path == current-media-path;
+                            clicked => { root.open-item(item); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Floating Miniplayer (bottom-right, matching player_3.png / player_4.png)
+    float-mini := FloatingMiniPlayer {
+        visible: has-active-media && miniplayer-floating;
+        x: parent.width - self.width - 18px;
+        y: parent.height - self.height - 18px;
+        video-frame: root.video-frame;
+        has-frame: root.has-frame;
+        using-native-hwnd: root.using-native-hwnd;
+        native-preview-active: root.native-preview-active;
+        is-playing: root.is-playing;
+        is-audio: root.is-audio;
+        title: root.media-title;
+        folder: root.media-folder;
+        artist: root.media-artist;
+        progress: root.progress;
+        restore-player => { root.restore-player(); }
+        toggle-play => { root.toggle-play(); }
+        open-queue => { root.open-queue(); }
+        toggle-dock => { root.toggle-miniplayer-dock(); }
+    }
+}

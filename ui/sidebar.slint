@@ -1,0 +1,641 @@
+import { Theme } from "theme.slint";
+import { Strings } from "i18n.slint";
+import { IconGlyph } from "icons.slint";
+import { IconBtn } from "controls.slint";
+import { MediaItemData, PlaylistItemData } from "types.slint";
+
+component NavRailItem inherits Rectangle {
+    in property <string> label;
+    in property <string> icon;
+    in property <bool> selected: false;
+    in property <bool> compact: false;
+    in property <bool> short-mode: false;
+    callback clicked();
+
+    height: short-mode ? 31px : 38px;
+    border-radius: 7px;
+    background: selected ? Theme.bg-elevated : (ta.has-hover ? Theme.bg-hover.with-alpha(0.5) : transparent);
+
+    HorizontalLayout {
+        padding-left: compact ? 0px : 12px;
+        padding-right: compact ? 0px : 12px;
+        spacing: 11px;
+        alignment: compact ? center : start;
+
+        Rectangle {
+            width: 18px;
+            height: parent.height;
+            IconGlyph {
+                y: (parent.height - self.height) / 2;
+                name: icon;
+                size: short-mode ? 16px : 17px;
+                color: selected ? Theme.accent : (ta.has-hover ? Theme.fg-primary : Theme.fg-secondary);
+            }
+        }
+
+        if !compact : Text {
+            text: label;
+            font-size: short-mode ? 12.5px : 13px;
+            font-weight: selected ? 600 : 400;
+            color: selected ? Theme.fg-primary : (ta.has-hover ? Theme.fg-primary : Theme.fg-secondary);
+            vertical-alignment: center;
+        }
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component DockedMiniPlayer inherits Rectangle {
+    in property <image> video-frame;
+    in property <bool> has-frame: false;
+    in property <bool> using-native-hwnd: false;
+    in property <bool> native-preview-active: false;
+    in property <bool> compact-height: false;
+    in property <bool> is-playing: false;
+    in property <bool> is-audio: false;
+    in property <string> title: "";
+    in property <string> folder: "";
+    in property <string> artist: "";
+    in property <float> progress: 0.0;
+
+    out property <length> preview-x: preview-box.absolute-position.x;
+    out property <length> preview-y: preview-box.absolute-position.y;
+    out property <length> preview-w: preview-box.width;
+    out property <length> preview-h: preview-box.height;
+
+    callback restore-player();
+    callback toggle-play();
+    callback open-queue();
+    callback toggle-dock();
+
+    height: compact-height ? 184px : 224px;
+    border-radius: 10px;
+    background: Theme.bg-panel;
+    border-width: 1px;
+    border-color: Theme.divider;
+    clip: true;
+
+    VerticalLayout {
+        padding: compact-height ? 6px : 8px;
+        spacing: compact-height ? 5px : 7px;
+
+        // Live preview thumbnail
+        preview-box := Rectangle {
+            height: compact-height ? 88px : 122px;
+            border-radius: 7px;
+            background: (native-preview-active && !is-audio) ? #000000 : Theme.bg-stage;
+            clip: true;
+
+            if !using-native-hwnd && has-frame : Image {
+                width: parent.width;
+                height: parent.height;
+                source: video-frame;
+                image-fit: contain;
+            }
+
+            if (!native-preview-active && (using-native-hwnd || !has-frame)) || is-audio : Rectangle {
+                width: parent.width;
+                height: parent.height;
+                background: Theme.bg-elevated;
+                IconGlyph {
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    name: is-audio ? "music" : "videos";
+                    size: 28px;
+                    color: Theme.accent;
+                }
+            }
+
+            // Hover play/expand overlay (hidden when native HWND owns pixels)
+            Rectangle {
+                width: parent.width;
+                height: parent.height;
+                background: (!native-preview-active && preview-ta.has-hover) ? #00000055 : transparent;
+
+                if !native-preview-active && preview-ta.has-hover : Rectangle {
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    width: 34px;
+                    height: 34px;
+                    border-radius: 8px;
+                    background: Theme.accent;
+                    IconGlyph {
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        name: is-playing ? "pause" : "play";
+                        size: 16px;
+                        color: Theme.accent-fg;
+                        filled: true;
+                    }
+                }
+
+                preview-ta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.restore-player(); }
+                }
+            }
+        }
+
+        // Progress bar
+        Rectangle {
+            height: 6px;
+            border-radius: 3px;
+            background: Theme.bg-input;
+            clip: true;
+            Rectangle {
+                x: 0px;
+                width: Math.clamp(progress, 0.0, 1.0) * parent.width;
+                height: parent.height;
+                background: Theme.accent;
+            }
+        }
+
+        // Title + metadata + queue button
+        HorizontalLayout {
+            spacing: 6px;
+
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 4px;
+
+                Text {
+                    text: title != "" ? title : Strings.now-playing;
+                    font-size: 12px;
+                    font-weight: 500;
+                    color: Theme.fg-primary;
+                    overflow: elide;
+                    TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.restore-player(); }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+
+                    HorizontalLayout {
+                        spacing: 4px;
+                        Rectangle {
+                            width: 12px;
+                            height: 16px;
+                            IconGlyph {
+                                y: 2px;
+                                name: "folder";
+                                size: 12px;
+                                color: Theme.fg-muted;
+                            }
+                        }
+                        Text {
+                            text: folder != "" ? folder : Strings.label-media;
+                            font-size: 11px;
+                            color: Theme.fg-muted;
+                            overflow: elide;
+                        }
+                    }
+
+                    if artist != "" : Text {
+                        text: artist;
+                        font-size: 11px;
+                        color: Theme.fg-muted;
+                        overflow: elide;
+                    }
+                }
+            }
+
+            IconBtn {
+                icon: is-playing ? "pause" : "play";
+                icon-size: 14px;
+                clicked => { root.toggle-play(); }
+            }
+
+            IconBtn {
+                icon: "sidebar";
+                icon-size: 13px;
+                clicked => { root.toggle-dock(); }
+            }
+
+            IconBtn {
+                icon: "queue";
+                icon-size: 14px;
+                clicked => { root.open-queue(); }
+            }
+        }
+    }
+}
+
+export component SideBar inherits Rectangle {
+    // 0: Home, 1: Videos, 2: Music, 3: Network, 4: Playlists, 5: Recent
+    in-out property <int> active-section: 0;
+    in property <bool> in-player: false;
+    in property <int> compact-drawer-section: -1; // -1 closed, 1..5 open
+    in-out property <bool> compact-playlist-open: false;
+    in property <[MediaItemData]> compact-items: [];
+    in property <string> compact-title: "";
+    in property <bool> compact-can-back: false;
+    in property <string> current-media-path: "";
+    in property <[PlaylistItemData]> playlists: [];
+    in property <string> selected-playlist-id: "";
+
+    // Miniplayer state when browsing while playing
+    in property <bool> has-active-media: false;
+    in property <image> video-frame;
+    in property <bool> has-frame: false;
+    in property <bool> using-native-hwnd: false;
+    in property <bool> native-preview-active: false;
+    in property <bool> is-playing: false;
+    in property <bool> is-audio: false;
+    in property <string> media-title: "";
+    in property <string> media-folder: "";
+    in property <string> media-artist: "";
+    in property <float> progress: 0.0;
+    in property <bool> miniplayer-floating: false;
+
+    out property <length> mini-x: docked-mini.preview-x;
+    out property <length> mini-y: docked-mini.preview-y;
+    out property <length> mini-w: docked-mini.preview-w;
+    out property <length> mini-h: docked-mini.preview-h;
+
+    callback select-section(int);
+    callback open-add-item();
+    callback create-playlist();
+    callback select-playlist(string);
+    callback add-files-to-playlist();
+    callback compact-playlist-back();
+    callback open-compact-item(MediaItemData);
+    callback enqueue-compact-item(MediaItemData);
+    callback compact-go-back();
+    callback expand-compact-section(int);
+    callback restore-player();
+    callback toggle-play();
+    callback open-queue();
+    callback toggle-dock-mode();
+
+    property <bool> compact-fit: !in-player && root.height < 520px;
+
+    width: in-player ? (compact-drawer-section > 0 ? 324px : 52px) : 228px;
+    background: Theme.bg-surface;
+
+    // Right hairline border
+    Rectangle {
+        x: parent.width - 1px;
+        width: 1px;
+        height: parent.height;
+        background: Theme.divider;
+    }
+
+    HorizontalLayout {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
+
+        // Icon-only narrow rail in Player mode, or full rail in Browser mode
+        Rectangle {
+            width: in-player ? 52px : parent.width;
+            height: parent.height;
+            background: transparent;
+
+            VerticalLayout {
+                padding: in-player ? 8px : (compact-fit ? 8px : 12px);
+                spacing: compact-fit ? 2px : 4px;
+
+                NavRailItem {
+                    label: Strings.nav-home;
+                    icon: "home";
+                    compact: in-player;
+                    short-mode: compact-fit;
+                    selected: !in-player && active-section == 0;
+                    clicked => { root.select-section(0); }
+                }
+                NavRailItem {
+                    label: Strings.nav-videos;
+                    icon: "videos";
+                    compact: in-player;
+                    short-mode: compact-fit;
+                    selected: (in-player && compact-drawer-section == 1) || (!in-player && active-section == 1);
+                    clicked => { root.select-section(1); }
+                }
+                NavRailItem {
+                    label: Strings.nav-music;
+                    icon: "music";
+                    compact: in-player;
+                    short-mode: compact-fit;
+                    selected: (in-player && compact-drawer-section == 2) || (!in-player && active-section == 2);
+                    clicked => { root.select-section(2); }
+                }
+                NavRailItem {
+                    label: Strings.nav-network;
+                    icon: "network";
+                    compact: in-player;
+                    short-mode: compact-fit;
+                    selected: (in-player && compact-drawer-section == 3) || (!in-player && active-section == 3);
+                    clicked => { root.select-section(3); }
+                }
+                NavRailItem {
+                    label: Strings.nav-playlists;
+                    icon: "playlists";
+                    compact: in-player;
+                    short-mode: compact-fit;
+                    selected: (in-player && compact-drawer-section == 4) || (!in-player && active-section == 4);
+                    clicked => { root.select-section(4); }
+                }
+                NavRailItem {
+                    label: Strings.nav-recent;
+                    icon: "recent";
+                    compact: in-player;
+                    short-mode: compact-fit;
+                    selected: (in-player && compact-drawer-section == 5) || (!in-player && active-section == 5);
+                    clicked => { root.select-section(5); }
+                }
+
+                Rectangle { height: compact-fit ? 2px : 4px; }
+
+                NavRailItem {
+                    label: Strings.nav-add-item;
+                    icon: "add";
+                    compact: in-player;
+                    short-mode: compact-fit;
+                    selected: false;
+                    clicked => { root.open-add-item(); }
+                }
+
+                Rectangle { vertical-stretch: 1; }
+
+                // Docked Miniplayer in bottom-left when browsing & media active & not floating
+                docked-mini := DockedMiniPlayer {
+                    visible: !in-player && has-active-media && !miniplayer-floating;
+                    height: (!in-player && has-active-media && !miniplayer-floating) ? (compact-fit ? 184px : 224px) : 0px;
+                    compact-height: compact-fit;
+                    video-frame: root.video-frame;
+                    has-frame: root.has-frame;
+                    using-native-hwnd: root.using-native-hwnd;
+                    native-preview-active: root.native-preview-active;
+                    is-playing: root.is-playing;
+                    is-audio: root.is-audio;
+                    title: root.media-title;
+                    folder: root.media-folder;
+                    artist: root.media-artist;
+                    progress: root.progress;
+                    restore-player => { root.restore-player(); }
+                    toggle-play => { root.toggle-play(); }
+                    open-queue => { root.open-queue(); }
+                    toggle-dock => { root.toggle-dock-mode(); }
+                }
+            }
+        }
+
+        // Expandable Compact Library / Playlists sub-pane inside Player view (matches Juxtopposed video 11:36!)
+        if in-player && compact-drawer-section > 0 : cmp-pane := Rectangle {
+            width: root.width - 52px;
+            height: parent.height;
+            background: Theme.bg-surface;
+
+            // Left separator from narrow icon rail
+            Rectangle {
+                x: 0px;
+                width: 1px;
+                height: parent.height;
+                background: Theme.divider;
+            }
+
+            VerticalLayout {
+                x: 0px;
+                y: 0px;
+                width: parent.width;
+                height: parent.height;
+                padding: 12px;
+                spacing: 8px;
+
+                Rectangle {
+                    vertical-stretch: 0;
+                    height: 61px;
+
+                    HorizontalLayout {
+                        x: 0px;
+                        y: 0px;
+                        width: parent.width;
+                        height: 30px;
+                        spacing: 4px;
+                        if (compact-can-back && compact-drawer-section != 4) || (compact-drawer-section == 4 && compact-playlist-open) : IconBtn {
+                            icon: "arrow-left";
+                            icon-size: 13px;
+                            clicked => {
+                                if (root.compact-drawer-section == 4 && root.compact-playlist-open) {
+                                    root.compact-playlist-back();
+                                } else {
+                                    root.compact-go-back();
+                                }
+                            }
+                        }
+                        Text {
+                            height: 30px;
+                            text: compact-drawer-section == 4
+                                ? ((compact-playlist-open && compact-title != "") ? compact-title : Strings.nav-playlists)
+                                : (compact-title != "" ? compact-title :
+                                   compact-drawer-section == 1 ? Strings.nav-videos :
+                                   compact-drawer-section == 2 ? Strings.nav-music :
+                                   compact-drawer-section == 3 ? Strings.nav-network : Strings.nav-recent);
+                            font-size: 13.5px;
+                            font-weight: 600;
+                            color: Theme.fg-primary;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                            overflow: elide;
+                        }
+                        IconBtn {
+                            icon: "add";
+                            icon-size: 14px;
+                            clicked => {
+                                if (root.compact-drawer-section == 4 && root.compact-playlist-open) { root.add-files-to-playlist(); }
+                                else if (root.compact-drawer-section == 4) { root.create-playlist(); }
+                                else { root.open-add-item(); }
+                            }
+                        }
+                        IconBtn {
+                            icon: "expand";
+                            icon-size: 13px;
+                            clicked => { root.expand-compact-section(root.compact-drawer-section); }
+                        }
+                    }
+
+                    Text {
+                        x: 0px;
+                        y: 36px;
+                        width: parent.width;
+                        height: 16px;
+                        text: Strings.format-items((compact-drawer-section == 4 && !compact-playlist-open) ? playlists.length : compact-items.length);
+                        font-size: 11px;
+                        color: Theme.fg-muted;
+                        vertical-alignment: center;
+                    }
+
+                    Rectangle {
+                        x: 0px;
+                        y: 60px;
+                        width: parent.width;
+                        height: 1px;
+                        background: Theme.divider;
+                    }
+                }
+
+                Flickable {
+                    vertical-stretch: 1;
+                    content-width: cmp-pane.width - 24px;
+                    content-height: cmp-list.preferred-height + 16px;
+
+                    cmp-list := VerticalLayout {
+                        x: 0px;
+                        y: 0px;
+                        width: cmp-pane.width - 24px;
+                        height: self.preferred-height;
+                        spacing: 3px;
+                        alignment: start;
+
+                        if compact-drawer-section == 4 && !compact-playlist-open : VerticalLayout {
+                            spacing: 4px;
+                            alignment: start;
+                            // "+ Create playlist" row
+                            Rectangle {
+                                height: 34px;
+                                border-radius: 6px;
+                                background: create-ta.has-hover ? Theme.bg-elevated : transparent;
+                                HorizontalLayout {
+                                    padding-left: 8px;
+                                    padding-right: 8px;
+                                    spacing: 10px;
+                                    Rectangle {
+                                        width: 16px;
+                                        height: 34px;
+                                        IconGlyph {
+                                            y: 9px;
+                                            name: "add";
+                                            size: 15px;
+                                            color: Theme.fg-secondary;
+                                        }
+                                    }
+                                    Text {
+                                        text: Strings.create-playlist;
+                                        font-size: 12.5px;
+                                        color: Theme.fg-secondary;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                                create-ta := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { root.create-playlist(); }
+                                }
+                            }
+
+                            for pl in playlists : Rectangle {
+                                height: 34px;
+                                border-radius: 6px;
+                                background: pl.id == selected-playlist-id ? Theme.bg-elevated : (pl-ta.has-hover ? Theme.bg-hover.with-alpha(0.5) : transparent);
+
+                                HorizontalLayout {
+                                    padding-left: 8px;
+                                    padding-right: 8px;
+                                    spacing: 10px;
+                                    Rectangle {
+                                        width: 16px;
+                                        height: 34px;
+                                        IconGlyph {
+                                            y: 9px;
+                                            name: "playlists";
+                                            size: 14px;
+                                            color: pl.id == selected-playlist-id ? Theme.accent : Theme.fg-secondary;
+                                        }
+                                    }
+                                    Text {
+                                        text: pl.name;
+                                        font-size: 12.5px;
+                                        color: pl.id == selected-playlist-id ? Theme.fg-primary : Theme.fg-secondary;
+                                        vertical-alignment: center;
+                                        horizontal-stretch: 1;
+                                        overflow: elide;
+                                    }
+                                    Text {
+                                        text: pl.count;
+                                        font-size: 11px;
+                                        color: Theme.fg-muted;
+                                        vertical-alignment: center;
+                                    }
+                                }
+
+                                pl-ta := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { root.select-playlist(pl.id); }
+                                }
+                            }
+                        }
+
+                        if (compact-drawer-section != 4 || compact-playlist-open) && compact-items.length == 0 : Text {
+                            height: 28px;
+                            text: Strings.empty-section-title;
+                            font-size: 12px;
+                            color: Theme.fg-muted;
+                            vertical-alignment: center;
+                        }
+
+                        if compact-drawer-section != 4 || compact-playlist-open : VerticalLayout {
+                            spacing: 3px;
+                            alignment: start;
+                            for item in compact-items : Rectangle {
+                                height: 36px;
+                                border-radius: 6px;
+                                background: item.path == current-media-path ? Theme.bg-elevated : ((ci-ta.has-hover || (!item.is-folder && ci-add.has-hover)) ? Theme.bg-panel : transparent);
+
+                                ci-ta := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { root.open-compact-item(item); }
+                                }
+
+                                HorizontalLayout {
+                                    padding-left: 8px;
+                                    padding-right: 4px;
+                                    spacing: 8px;
+
+                                    Rectangle {
+                                        width: 15px;
+                                        height: 36px;
+                                        IconGlyph {
+                                            y: 10px;
+                                            name: item.is-folder ? "folder" : (item.is-audio ? "music" : "play");
+                                            size: 14px;
+                                            color: item.path == current-media-path ? Theme.accent : Theme.fg-secondary;
+                                            filled: item.path == current-media-path && !item.is-folder;
+                                        }
+                                    }
+
+                                    Text {
+                                        horizontal-stretch: 1;
+                                        text: item.name;
+                                        font-size: 12px;
+                                        color: item.path == current-media-path ? Theme.accent : Theme.fg-primary;
+                                        vertical-alignment: center;
+                                        overflow: elide;
+                                    }
+
+                                    Rectangle {
+                                        width: !item.is-folder ? 30px : 0px;
+                                        height: 36px;
+                                        visible: !item.is-folder;
+                                        clip: true;
+                                        ci-add := IconBtn {
+                                            y: 3px;
+                                            icon: "add";
+                                            icon-size: 12px;
+                                            clicked => { root.enqueue-compact-item(item); }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

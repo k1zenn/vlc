@@ -1,0 +1,2112 @@
+import { Theme } from "theme.slint";
+import { Strings } from "i18n.slint";
+import { VlcConeIcon, IconGlyph } from "icons.slint";
+import { IconBtn, TogglePill, VerticalEqSlider, FigmaSlider } from "controls.slint";
+import { ToolbarItemData, ShortcutItemData } from "types.slint";
+
+component SettingsSelectBtn inherits Rectangle {
+    in property <string> value: "";
+    callback clicked();
+
+    height: 32px;
+    border-radius: 6px;
+    background: ta.has-hover ? Theme.bg-elevated : Theme.bg-panel;
+    border-width: 1px;
+    border-color: Theme.divider;
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 10px;
+        spacing: 6px;
+        Text {
+            horizontal-stretch: 1;
+            text: value;
+            font-size: 12px;
+            color: Theme.fg-primary;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        Rectangle {
+            width: 14px;
+            height: 32px;
+            IconGlyph { y: 9px; name: "chevron-down"; size: 13px; color: Theme.fg-muted; }
+        }
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component SettingsActionBtn inherits Rectangle {
+    in property <string> label: "";
+    in property <bool> danger: false;
+    callback clicked();
+
+    height: 34px;
+    border-radius: 7px;
+    background: ta.has-hover
+        ? (danger ? (Theme.is-light ? #DC262638 : #C8433345) : Theme.bg-elevated)
+        : (danger ? (Theme.is-light ? #DC262624 : #C8433325) : Theme.bg-panel);
+    border-width: 1px;
+    border-color: danger ? (Theme.is-light ? #DC2626 : #C84333) : Theme.divider;
+
+    Text {
+        width: parent.width;
+        height: parent.height;
+        text: label;
+        font-size: 12px;
+        font-weight: danger ? 600 : 400;
+        color: danger ? (Theme.is-light ? #B91C1C : #FF6B6B) : Theme.fg-primary;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component MenuRow inherits Rectangle {
+    in property <string> label;
+    in property <string> shortcut: "";
+    in property <string> icon;
+    in property <bool> accent-icon: false;
+    in property <bool> has-arrow: false;
+    callback clicked();
+
+    height: 36px;
+    border-radius: 6px;
+    background: ta.has-hover ? Theme.bg-elevated : transparent;
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 10px;
+
+        Rectangle {
+            width: 16px;
+            height: 36px;
+            IconGlyph {
+                y: 10px;
+                name: icon;
+                size: 15px;
+                color: accent-icon ? Theme.accent : (ta.has-hover ? Theme.fg-primary : Theme.fg-secondary);
+            }
+        }
+
+        Text {
+            horizontal-stretch: 1;
+            text: label;
+            font-size: 12.5px;
+            color: ta.has-hover ? Theme.fg-primary : Theme.fg-secondary;
+            vertical-alignment: center;
+        }
+
+        if shortcut != "" : Text {
+            text: shortcut;
+            font-size: 11px;
+            color: Theme.fg-muted;
+            vertical-alignment: center;
+        }
+
+        if has-arrow : Rectangle {
+            width: 12px;
+            height: 36px;
+            IconGlyph {
+                y: 12px;
+                name: "chevron-right";
+                size: 12px;
+                color: Theme.fg-muted;
+            }
+        }
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component TopDropMenu inherits Rectangle {
+    in property <length> max-h: 440px;
+    callback close-menu();
+    callback action(string);
+
+    width: 288px;
+    height: Math.min(346px, max-h);
+    border-radius: 10px;
+    background: Theme.bg-surface;
+    border-width: 1px;
+    border-color: Theme.divider-bright;
+    drop-shadow-blur: 24px;
+    drop-shadow-color: #000000A0;
+    drop-shadow-offset-y: 8px;
+    clip: true;
+
+    TouchArea {}
+
+    Flickable {
+        width: parent.width;
+        height: parent.height;
+        content-height: top-menu-col.preferred-height;
+
+        top-menu-col := VerticalLayout {
+            width: parent.width;
+            padding: 6px;
+            spacing: 1px;
+
+            MenuRow { label: Strings.open-files; shortcut: "Ctrl + O"; icon: "videos"; clicked => { root.action("open-files"); } }
+            MenuRow { label: Strings.open-folder; shortcut: "Ctrl + F"; icon: "folder"; clicked => { root.action("open-folder"); } }
+            MenuRow { label: Strings.add-folder; icon: "add"; clicked => { root.action("add-folder"); } }
+            MenuRow { label: Strings.open-network; shortcut: "Ctrl + N"; icon: "network"; clicked => { root.action("open-network"); } }
+            MenuRow { label: Strings.menu-open-recent; icon: "recent"; has-arrow: true; clicked => { root.action("go-recent"); } }
+
+            Rectangle { height: 1px; background: Theme.divider; }
+
+            MenuRow { label: Strings.menu-shortcuts; icon: "hotkeys"; has-arrow: true; clicked => { root.action("shortcuts"); } }
+            MenuRow { label: Strings.menu-customize; icon: "sliders"; has-arrow: true; clicked => { root.action("customize"); } }
+            MenuRow { label: Strings.settings-title; shortcut: "Ctrl + P"; icon: "settings"; clicked => { root.action("settings"); } }
+            MenuRow { label: Strings.menu-about; icon: "info"; clicked => { root.action("about"); } }
+        }
+    }
+}
+
+export component RightClickContextMenu inherits Rectangle {
+    in property <bool> is-playing: false;
+    in property <bool> is-recording: false;
+    in property <bool> hide-ui: false;
+    in property <length> max-h: 564px;
+    callback close-menu();
+    callback action(string);
+
+    width: 256px;
+    height: Math.min(564px, max-h);
+    border-radius: 10px;
+    background: Theme.bg-surface;
+    border-width: 1px;
+    border-color: Theme.divider-bright;
+    drop-shadow-blur: 24px;
+    drop-shadow-color: #000000A0;
+    drop-shadow-offset-y: 8px;
+    clip: true;
+
+    TouchArea {}
+
+    Flickable {
+        width: parent.width;
+        height: parent.height;
+        content-height: ctx-menu-col.preferred-height;
+
+        ctx-menu-col := VerticalLayout {
+            width: parent.width;
+            padding: 6px;
+            spacing: 1px;
+
+            MenuRow { label: is-playing ? Strings.menu-pause : Strings.menu-play; shortcut: "Space"; icon: is-playing ? "pause" : "play"; accent-icon: true; clicked => { root.action("toggle-play"); } }
+            MenuRow { label: Strings.menu-stop; shortcut: "S"; icon: "stop"; accent-icon: true; clicked => { root.action("stop"); } }
+            MenuRow { label: Strings.menu-prev; shortcut: "P"; icon: "prev"; accent-icon: true; clicked => { root.action("prev"); } }
+            MenuRow { label: Strings.menu-next; shortcut: "N"; icon: "next"; accent-icon: true; clicked => { root.action("next"); } }
+            MenuRow { label: is-recording ? Strings.menu-stop-rec : Strings.menu-start-rec; icon: "record"; accent-icon: true; clicked => { root.action("record"); } }
+            MenuRow { label: Strings.take-snapshot; icon: "snapshot"; accent-icon: true; clicked => { root.action("snapshot"); } }
+
+            Rectangle { height: 1px; background: Theme.divider; }
+
+            MenuRow { label: hide-ui ? Strings.menu-show-ui : Strings.menu-hide-ui; shortcut: "Ctrl + \\"; icon: "eye-off"; accent-icon: true; clicked => { root.action("hide-ui"); } }
+
+            Rectangle { height: 1px; background: Theme.divider; }
+
+            MenuRow { label: Strings.tab-playback; icon: "play"; has-arrow: true; clicked => { root.action("tab-playback"); } }
+            MenuRow { label: Strings.tab-video; icon: "videos"; has-arrow: true; clicked => { root.action("tab-video"); } }
+            MenuRow { label: Strings.tab-audio; icon: "eq"; has-arrow: true; clicked => { root.action("tab-audio"); } }
+            MenuRow { label: Strings.tab-sub; icon: "subtitles"; has-arrow: true; clicked => { root.action("tab-subtitles"); } }
+
+            Rectangle { height: 1px; background: Theme.divider; }
+
+            MenuRow { label: Strings.menu-more-settings; icon: "settings"; has-arrow: true; clicked => { root.action("settings"); } }
+            MenuRow { label: Strings.nav-playlists; icon: "playlists"; has-arrow: true; clicked => { root.action("tab-queue"); } }
+            MenuRow { label: Strings.menu-open-media; icon: "folder"; has-arrow: true; clicked => { root.action("open-files"); } }
+            MenuRow { label: Strings.menu-quit; shortcut: "Ctrl + Q"; icon: "quit"; accent-icon: true; clicked => { root.action("quit"); } }
+        }
+    }
+}
+
+export component SettingsModal inherits Rectangle {
+    in-out property <int> active-category: 0;
+    in-out property <string> search-query: "";
+    in-out property <bool> confirm-dialogs: false;
+    in-out property <bool> auto-updates: false;
+    in-out property <bool> developer-mode: false;
+    in-out property <bool> save-log: true;
+    in-out property <bool> show-shortcut-osd: true;
+    in-out property <string> sub-autodetect: "Contains movie name";
+    in-out property <string> log-path: "";
+    in-out property <string> log-level: "Errors only";
+    in-out property <string> language: "English";
+    in property <[string]> media-folders: [];
+    in property <[bool]> cat-visible: [true, true, true, true, true, true, true, true, true, true, true, true, true];
+    in-out property <bool> save-history: true;
+    in-out property <bool> start-in-player: false;
+    in-out property <bool> default-miniplayer-floating: true;
+    in property <int> wheel-volume-step: 5;
+    in property <int> skip-interval-sec: 10;
+    in property <float> default-rate: 1.0;
+    in-out property <bool> auto-resume: true;
+    in-out property <bool> default-repeat: false;
+    in-out property <bool> default-shuffle: false;
+    in property <string> default-crop: "Default";
+    in property <string> default-aspect: "Default";
+    in-out property <bool> hw-accel: true;
+    in property <int> network-caching-ms: 1000;
+    in property <int> file-caching-ms: 300;
+    in property <string> output-dir: "";
+    in property <string> log-file-path: "";
+    in property <string> state-file-path-str: "";
+    in property <string> vlc-version: "";
+    in property <int> plugin-count: 0;
+    in property <bool> using-native-hwnd: false;
+    out property <bool> input-focused: set-search.has-focus;
+
+    // Audio EQ state (shared live with player!)
+    in-out property <bool> eq-enabled: false;
+    in property <string> eq-preset-name: "Flat";
+    in-out property <float> eq-preamp: 12.0;
+    in-out property <[float]> eq-bands: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+
+    callback close();
+    callback search-changed(string);
+    callback set-theme-mode(int);
+    callback set-accent-index(int);
+    callback cycle-language();
+    callback cycle-log-level();
+    callback check-updates();
+    callback cycle-sub-autodetect();
+    callback cycle-wheel-step();
+    callback cycle-skip-interval();
+    callback cycle-default-rate();
+    callback cycle-default-crop();
+    callback cycle-default-aspect();
+    callback cycle-network-caching();
+    callback cycle-file-caching();
+    callback pick-output-dir();
+    callback open-output-dir();
+    callback open-data-dir();
+    callback request-confirm-action(string);
+    callback add-media-folder();
+    callback toggle-eq(bool);
+    callback cycle-eq-preset();
+    callback set-eq-preamp(float);
+    callback set-eq-band(int, float);
+    callback save-settings();
+    callback open-shortcuts();
+    callback open-customize();
+
+    property <bool> any-app-vis: (cat-visible.length > 3) && (cat-visible[0] || cat-visible[1] || cat-visible[2] || cat-visible[3]);
+    property <bool> any-media-vis: (cat-visible.length > 8) && (cat-visible[4] || cat-visible[5] || cat-visible[6] || cat-visible[7] || cat-visible[8]);
+    property <bool> any-sys-vis: (cat-visible.length > 12) && (cat-visible[9] || cat-visible[10] || cat-visible[11] || cat-visible[12]);
+
+    width: 960px;
+    height: 680px;
+    border-radius: 14px;
+    background: Theme.bg-surface;
+    border-width: 1px;
+    border-color: Theme.divider-bright;
+    drop-shadow-blur: 36px;
+    drop-shadow-color: #000000B8;
+    drop-shadow-offset-y: 12px;
+    clip: true;
+
+    TouchArea {}
+
+    HorizontalLayout {
+        width: parent.width;
+        height: parent.height;
+        // Left Sidebar (Search + App / Media / System categories matching Settings - global.png)
+        Rectangle {
+            width: root.width < 780px ? 168px : 220px;
+            background: Theme.bg-surface;
+
+            Rectangle {
+                x: parent.width - 1px;
+                width: 1px;
+                height: parent.height;
+                background: Theme.divider;
+            }
+
+            VerticalLayout {
+                width: parent.width;
+                height: parent.height;
+                padding: 12px;
+                spacing: 6px;
+
+                // Search box
+                Rectangle {
+                    height: 34px;
+                    border-radius: 7px;
+                    background: Theme.bg-panel;
+                    border-width: 1px;
+                    border-color: set-search.has-focus ? Theme.accent : Theme.divider;
+                    HorizontalLayout {
+                        padding-left: 9px;
+                        padding-right: 9px;
+                        spacing: 6px;
+                        Rectangle {
+                            width: 14px;
+                            height: 34px;
+                            IconGlyph { y: 10px; name: "search"; size: 13px; color: Theme.fg-muted; }
+                        }
+                        set-search := TextInput {
+                            horizontal-stretch: 1;
+                            height: 34px;
+                            text <=> root.search-query;
+                            font-size: 12px;
+                            color: Theme.fg-primary;
+                            vertical-alignment: center;
+                            edited => { root.search-changed(self.text); }
+                        }
+                    }
+                    if set-search.text == "" : Text {
+                        x: 29px;
+                        width: parent.width - 38px;
+                        height: 34px;
+                        text: Strings.search-placeholder;
+                        font-size: 12px;
+                        color: Theme.fg-muted;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                }
+
+                Flickable {
+                    vertical-stretch: 1;
+                    content-height: cat-col.preferred-height + 16px;
+
+                    cat-col := VerticalLayout {
+                        x: 0px;
+                        y: 0px;
+                        width: parent.width;
+                        spacing: 0px;
+                        padding-top: 4px;
+                        alignment: start;
+
+                        if !any-app-vis && !any-media-vis && !any-sys-vis : Text {
+                            text: Strings.no-matching-settings;
+                            font-size: 12px;
+                            color: Theme.fg-muted;
+                            horizontal-alignment: center;
+                            height: 48px;
+                            vertical-alignment: center;
+                        }
+
+                        if any-app-vis : Text { text: Strings.grp-app; font-size: 11px; color: Theme.fg-muted; height: 20px; vertical-alignment: center; }
+                        for c in [
+                            { id: 0, label: Strings.cat-general, icon: "sliders" },
+                            { id: 1, label: Strings.cat-interface, icon: "sidebar" },
+                            { id: 2, label: Strings.cat-privacy, icon: "shield" },
+                            { id: 3, label: Strings.cat-controls, icon: "hotkeys" },
+                        ] : Rectangle {
+                            property <bool> show-c: c.id < cat-visible.length ? cat-visible[c.id] : true;
+                            visible: show-c;
+                            height: show-c ? 30px : 0px;
+                            clip: true;
+                            Rectangle {
+                                y: 1px;
+                                width: parent.width;
+                                height: 28px;
+                                border-radius: 6px;
+                                background: active-category == c.id ? Theme.bg-elevated : (cta0.has-hover ? Theme.bg-panel : transparent);
+                                HorizontalLayout {
+                                    padding-left: 10px;
+                                    spacing: 10px;
+                                    Rectangle {
+                                        width: 15px;
+                                        height: 28px;
+                                        IconGlyph { y: 6px; name: c.icon; size: 14px; color: active-category == c.id ? Theme.accent : Theme.fg-secondary; }
+                                    }
+                                    Text {
+                                        text: c.label;
+                                        font-size: 12.5px;
+                                        color: active-category == c.id ? Theme.fg-primary : Theme.fg-secondary;
+                                        vertical-alignment: center;
+                                        overflow: elide;
+                                    }
+                                }
+                                cta0 := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { root.active-category = c.id; }
+                                }
+                            }
+                        }
+
+                        if any-media-vis : Text { text: Strings.grp-media; font-size: 11px; color: Theme.fg-muted; height: 20px; vertical-alignment: center; }
+                        for c in [
+                            { id: 4, label: Strings.cat-playback, icon: "play" },
+                            { id: 5, label: Strings.cat-video, icon: "videos" },
+                            { id: 6, label: Strings.cat-audio, icon: "eq" },
+                            { id: 7, label: Strings.cat-subtitles, icon: "subtitles" },
+                            { id: 8, label: Strings.cat-library, icon: "folder" },
+                        ] : Rectangle {
+                            property <bool> show-c: c.id < cat-visible.length ? cat-visible[c.id] : true;
+                            visible: show-c;
+                            height: show-c ? 30px : 0px;
+                            clip: true;
+                            Rectangle {
+                                y: 1px;
+                                width: parent.width;
+                                height: 28px;
+                                border-radius: 6px;
+                                background: active-category == c.id ? Theme.bg-elevated : (cta1.has-hover ? Theme.bg-panel : transparent);
+                                HorizontalLayout {
+                                    padding-left: 10px;
+                                    spacing: 10px;
+                                    Rectangle {
+                                        width: 15px;
+                                        height: 28px;
+                                        IconGlyph { y: 6px; name: c.icon; size: 14px; color: active-category == c.id ? Theme.accent : Theme.fg-secondary; }
+                                    }
+                                    Text {
+                                        text: c.label;
+                                        font-size: 12.5px;
+                                        color: active-category == c.id ? Theme.fg-primary : Theme.fg-secondary;
+                                        vertical-alignment: center;
+                                        overflow: elide;
+                                    }
+                                }
+                                cta1 := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { root.active-category = c.id; }
+                                }
+                            }
+                        }
+
+                        if any-sys-vis : Text { text: Strings.grp-system; font-size: 11px; color: Theme.fg-muted; height: 20px; vertical-alignment: center; }
+                        for c in [
+                            { id: 9, label: Strings.cat-network, icon: "network" },
+                            { id: 10, label: Strings.cat-performance, icon: "speed" },
+                            { id: 11, label: Strings.cat-recording, icon: "record" },
+                            { id: 12, label: Strings.cat-extensions, icon: "settings" },
+                        ] : Rectangle {
+                            property <bool> show-c: c.id < cat-visible.length ? cat-visible[c.id] : true;
+                            visible: show-c;
+                            height: show-c ? 30px : 0px;
+                            clip: true;
+                            Rectangle {
+                                y: 1px;
+                                width: parent.width;
+                                height: 28px;
+                                border-radius: 6px;
+                                background: active-category == c.id ? Theme.bg-elevated : (cta2.has-hover ? Theme.bg-panel : transparent);
+                                HorizontalLayout {
+                                    padding-left: 10px;
+                                    spacing: 10px;
+                                    Rectangle {
+                                        width: 15px;
+                                        height: 28px;
+                                        IconGlyph { y: 6px; name: c.icon; size: 14px; color: active-category == c.id ? Theme.accent : Theme.fg-secondary; }
+                                    }
+                                    Text {
+                                        text: c.label;
+                                        font-size: 12.5px;
+                                        color: active-category == c.id ? Theme.fg-primary : Theme.fg-secondary;
+                                        vertical-alignment: center;
+                                        overflow: elide;
+                                    }
+                                }
+                                cta2 := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { root.active-category = c.id; }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Right Content Pane
+        Rectangle {
+            horizontal-stretch: 1;
+            min-width: 0px;
+            clip: true;
+
+            VerticalLayout {
+                x: 0px;
+                y: 0px;
+                width: parent.width;
+                height: parent.height;
+
+                // Header
+                Rectangle {
+                    height: 50px;
+                    background: Theme.bg-surface;
+                    Rectangle {
+                        x: 0px;
+                        y: parent.height - 1px;
+                        width: parent.width;
+                        height: 1px;
+                        background: Theme.divider;
+                    }
+                    HorizontalLayout {
+                        padding-left: 22px;
+                        padding-right: 14px;
+                        Text {
+                            horizontal-stretch: 1;
+                            text:
+                                active-category < 0 ? Strings.no-matching-settings :
+                                active-category == 0 ? Strings.hdr-general :
+                                active-category == 1 ? Strings.hdr-interface :
+                                active-category == 2 ? Strings.hdr-privacy :
+                                active-category == 3 ? Strings.hdr-controls :
+                                active-category == 4 ? Strings.hdr-playback :
+                                active-category == 5 ? Strings.hdr-video :
+                                active-category == 6 ? Strings.hdr-audio :
+                                active-category == 7 ? Strings.hdr-subtitles :
+                                active-category == 8 ? Strings.hdr-library :
+                                active-category == 9 ? Strings.hdr-network :
+                                active-category == 10 ? Strings.hdr-performance :
+                                active-category == 11 ? Strings.hdr-recording : Strings.hdr-extensions;
+                            font-size: 14px;
+                            font-weight: 500;
+                            color: Theme.fg-primary;
+                            vertical-alignment: center;
+                        }
+                        IconBtn {
+                            y: 10px;
+                            icon: "close";
+                            icon-size: 14px;
+                            clicked => {
+                                root.save-settings();
+                                root.close();
+                            }
+                        }
+                    }
+                }
+
+                // Scrollable Settings Body
+                Flickable {
+                    vertical-stretch: 1;
+                    content-width: self.width;
+                    content-height: set-body.preferred-height + 32px;
+
+                    set-body := VerticalLayout {
+                        width: parent.width;
+                        padding: 24px;
+                        spacing: 20px;
+                        alignment: start;
+
+                    if active-category < 0 : VerticalLayout {
+                        padding-top: 48px;
+                        spacing: 8px;
+                        Text {
+                            text: Strings.no-matching-settings;
+                            font-size: 14px;
+                            font-weight: 500;
+                            color: Theme.fg-muted;
+                            horizontal-alignment: center;
+                        }
+                    }
+
+                    // CATEGORY 0: GLOBAL SETTINGS (matching Settings - global.png!)
+                    if active-category == 0 : VerticalLayout {
+                        spacing: 18px;
+
+                        Text { text: Strings.settings-appearance; font-size: 14px; font-weight: 600; color: Theme.fg-primary; }
+
+                        HorizontalLayout {
+                            Text { horizontal-stretch: 1; text: Strings.settings-language; font-size: 12.5px; color: Theme.fg-secondary; vertical-alignment: center; }
+                            SettingsSelectBtn {
+                                width: root.width < 780px ? 180px : 240px;
+                                value: language;
+                                clicked => { root.cycle-language(); }
+                            }
+                        }
+
+                        // Theme segmented control: Dark | Light | System
+                        HorizontalLayout {
+                            Text { horizontal-stretch: 1; text: Strings.settings-theme; font-size: 12.5px; color: Theme.fg-secondary; vertical-alignment: center; }
+                            Rectangle {
+                                width: root.width < 780px ? 180px : 240px;
+                                height: 32px;
+                                border-radius: 6px;
+                                background: Theme.bg-panel;
+                                border-width: 1px;
+                                border-color: Theme.divider;
+                                clip: true;
+                                HorizontalLayout {
+                                    for t in [{ idx: 0, lbl: Strings.theme-dark }, { idx: 1, lbl: Strings.theme-light }, { idx: 2, lbl: Strings.theme-system }] : Rectangle {
+                                        horizontal-stretch: 1;
+                                        background: Theme.mode == t.idx ? Theme.accent-dim : transparent;
+                                        border-width: Theme.mode == t.idx ? 1px : 0px;
+                                        border-color: Theme.accent.with-alpha(0.5);
+                                        Text {
+                                            width: parent.width;
+                                            height: parent.height;
+                                            text: t.lbl;
+                                            font-size: 12px;
+                                            font-weight: Theme.mode == t.idx ? 600 : 400;
+                                            color: Theme.mode == t.idx ? Theme.accent : Theme.fg-secondary;
+                                            horizontal-alignment: center;
+                                            vertical-alignment: center;
+                                        }
+                                        TouchArea {
+                                            mouse-cursor: pointer;
+                                            clicked => { root.set-theme-mode(t.idx); }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // 9 Accent Color swatches matching Settings - global.png!
+                        HorizontalLayout {
+                            Text { horizontal-stretch: 1; text: Strings.settings-accent; font-size: 12.5px; color: Theme.fg-secondary; vertical-alignment: center; }
+                            Rectangle {
+                                width: root.width < 780px ? 180px : 240px;
+                                height: 32px;
+                                border-radius: 6px;
+                                background: Theme.bg-input;
+                                border-width: 1px;
+                                border-color: Theme.divider;
+                                HorizontalLayout {
+                                    padding: 5px;
+                                    spacing: 4px;
+                                    for col[idx] in Theme.accent-palette : Rectangle {
+                                        horizontal-stretch: 1;
+                                        height: 22px;
+                                        border-radius: 4px;
+                                        background: col;
+                                        border-width: Theme.accent-index == idx ? 2px : 0px;
+                                        border-color: Theme.is-light ? #141414 : #FFFFFF;
+                                        TouchArea {
+                                            mouse-cursor: pointer;
+                                            clicked => { root.set-accent-index(idx); }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        Rectangle { height: 1px; background: Theme.divider; }
+
+                        Text { text: Strings.lbl-startup; font-size: 14px; font-weight: 600; color: Theme.fg-primary; }
+                        HorizontalLayout {
+                            Text { horizontal-stretch: 1; text: "Show confirmation and error dialogs"; font-size: 12.5px; color: Theme.fg-secondary; vertical-alignment: center; }
+                            TogglePill { checked <=> root.confirm-dialogs; }
+                        }
+                        HorizontalLayout {
+                            Text { horizontal-stretch: 1; text: "Check for updates automatically"; font-size: 12.5px; color: Theme.fg-secondary; vertical-alignment: center; }
+                            HorizontalLayout {
+                                spacing: 8px;
+                                SettingsActionBtn {
+                                    width: 96px;
+                                    label: Strings.btn-check-now;
+                                    clicked => { root.check-updates(); }
+                                }
+                                TogglePill { y: 4px; checked <=> root.auto-updates; }
+                            }
+                        }
+
+                        Rectangle { height: 1px; background: Theme.divider; }
+
+                        Text { text: Strings.lbl-diagnostics; font-size: 14px; font-weight: 600; color: Theme.fg-primary; }
+                        HorizontalLayout {
+                            Text { horizontal-stretch: 1; text: "Developer mode (verbose logging & engine info)"; font-size: 12.5px; color: Theme.fg-secondary; vertical-alignment: center; }
+                            TogglePill { checked <=> root.developer-mode; }
+                        }
+                        HorizontalLayout {
+                            Text { horizontal-stretch: 1; text: "Save a log"; font-size: 12.5px; color: Theme.fg-secondary; vertical-alignment: center; }
+                            TogglePill { checked <=> root.save-log; }
+                        }
+                        HorizontalLayout {
+                            Text { horizontal-stretch: 1; text: "Log verbosity"; font-size: 12.5px; color: Theme.fg-secondary; vertical-alignment: center; }
+                            SettingsSelectBtn {
+                                width: 160px;
+                                value: log-level;
+                                clicked => { root.cycle-log-level(); }
+                            }
+                        }
+                    }
+
+                    // CATEGORY 6: AUDIO DEFAULTS (matching Settings - audio.png!)
+                    if active-category == 6 : VerticalLayout {
+                        spacing: 16px;
+
+                        Text { text: "Effects"; font-size: 14px; font-weight: 600; color: Theme.fg-primary; }
+
+                        HorizontalLayout {
+                            Text { horizontal-stretch: 1; text: "Equalizer"; font-size: 12.5px; color: Theme.fg-secondary; vertical-alignment: center; }
+                            TogglePill {
+                                checked <=> root.eq-enabled;
+                                toggled(on) => { root.toggle-eq(on); }
+                            }
+                        }
+
+                        HorizontalLayout {
+                            Text { horizontal-stretch: 1; text: "Equalizer preset"; font-size: 12.5px; color: Theme.fg-secondary; vertical-alignment: center; }
+                            Rectangle {
+                                width: root.width < 780px ? 160px : 220px;
+                                height: 32px;
+                                border-radius: 6px;
+                                background: Theme.bg-panel;
+                                border-width: 1px;
+                                border-color: Theme.divider;
+                                HorizontalLayout {
+                                    padding-left: 12px;
+                                    padding-right: 10px;
+                                    Text { horizontal-stretch: 1; text: eq-preset-name; font-size: 12px; color: Theme.fg-primary; vertical-alignment: center; }
+                                    Rectangle {
+                                        width: 14px;
+                                        height: 32px;
+                                        IconGlyph { y: 9px; name: "chevron-down"; size: 13px; color: Theme.fg-muted; }
+                                    }
+                                }
+                                TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { root.cycle-eq-preset(); }
+                                }
+                            }
+                        }
+
+                        // Full 11-column Vertical Equalizer Box matching Settings - audio.png!
+                        Rectangle {
+                            height: 268px;
+                            border-radius: 10px;
+                            background: Theme.bg-panel;
+                            border-width: 1px;
+                            border-color: Theme.divider;
+
+                            VerticalLayout {
+                                padding: 14px;
+                                spacing: 10px;
+
+                                HorizontalLayout {
+                                    spacing: 4px;
+
+                                    // Preamp column
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        min-width: 0px;
+                                        spacing: 8px;
+                                        VerticalEqSlider {
+                                            height: 176px;
+                                            value: (eq-preamp + 20.0) / 40.0;
+                                            changed(v) => {
+                                                let db = v * 40.0 - 20.0;
+                                                root.eq-preamp = db;
+                                                root.set-eq-preamp(db);
+                                            }
+                                        }
+                                        Text { text: "Pre"; font-size: root.width < 880px ? 9.5px : 10.5px; color: Theme.fg-secondary; horizontal-alignment: center; overflow: elide; }
+                                        Rectangle {
+                                            height: 22px;
+                                            border-radius: 4px;
+                                            background: Theme.bg-input;
+                                            Text {
+                                                width: parent.width;
+                                                height: parent.height;
+                                                text: (Math.round(eq-preamp * 10) / 10) + (root.width < 880px ? "" : " dB");
+                                                font-size: root.width < 880px ? 9.5px : 10px;
+                                                color: Theme.fg-primary;
+                                                horizontal-alignment: center;
+                                                vertical-alignment: center;
+                                                overflow: elide;
+                                            }
+                                        }
+                                    }
+
+                                    // 10 Bands
+                                    for band[idx] in ["60 Hz", "170 Hz", "310 Hz", "600 Hz", "1 KHz", "3 KHz", "6 KHz", "12 KHz", "14 KHz", "16 KHz"] : VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        min-width: 0px;
+                                        spacing: 8px;
+                                        VerticalEqSlider {
+                                            height: 176px;
+                                            value: ((idx < eq-bands.length ? eq-bands[idx] : 0.0) + 20.0) / 40.0;
+                                            changed(v) => {
+                                                root.set-eq-band(idx, v * 40.0 - 20.0);
+                                            }
+                                        }
+                                        Text { text: band; font-size: root.width < 880px ? 9px : 10.5px; color: Theme.fg-secondary; horizontal-alignment: center; overflow: elide; }
+                                        Rectangle {
+                                            height: 22px;
+                                            border-radius: 4px;
+                                            background: Theme.bg-input;
+                                            Text {
+                                                width: parent.width;
+                                                height: parent.height;
+                                                text: (Math.round((idx < eq-bands.length ? eq-bands[idx] : 0.0) * 10) / 10) + (root.width < 880px ? "" : " dB");
+                                                font-size: root.width < 880px ? 9.5px : 10px;
+                                                color: Theme.fg-primary;
+                                                horizontal-alignment: center;
+                                                vertical-alignment: center;
+                                                overflow: elide;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // CATEGORY 8: MEDIA LIBRARY
+                    if active-category == 8 : VerticalLayout {
+                        spacing: 14px;
+                        HorizontalLayout {
+                            Text { horizontal-stretch: 1; text: "Watched Media Folders"; font-size: 14px; font-weight: 600; color: Theme.fg-primary; vertical-alignment: center; }
+                            Rectangle {
+                                width: 132px;
+                                height: 32px;
+                                border-radius: 6px;
+                                background: Theme.accent;
+                                Text {
+                                    width: parent.width;
+                                    height: parent.height;
+                                    text: "+ Add Folder";
+                                    font-size: 12px;
+                                    font-weight: 600;
+                                    color: Theme.accent-fg;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                                TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { root.add-media-folder(); }
+                                }
+                            }
+                        }
+
+                        for mf in media-folders : Rectangle {
+                            height: 40px;
+                            border-radius: 7px;
+                            background: Theme.bg-panel;
+                            border-width: 1px;
+                            border-color: Theme.divider;
+                            HorizontalLayout {
+                                padding-left: 12px;
+                                padding-right: 12px;
+                                spacing: 10px;
+                                Rectangle {
+                                    width: 15px;
+                                    height: 40px;
+                                    IconGlyph { y: 12px; name: "folder"; size: 15px; color: Theme.accent; }
+                                }
+                                Text {
+                                    horizontal-stretch: 1;
+                                    text: mf;
+                                    font-size: 12px;
+                                    color: Theme.fg-primary;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
+                            }
+                        }
+                    }
+
+                    // CATEGORY 7: SUBTITLES & OSD (human-readable matching per Juxtopposed video 17:05!)
+                    if active-category == 7 : VerticalLayout {
+                        spacing: 16px;
+                        Text { text: "Subtitle Matching"; font-size: 14px; font-weight: 600; color: Theme.fg-primary; }
+                        HorizontalLayout {
+                            Text { horizontal-stretch: 1; text: "Auto-detect subtitle files"; font-size: 12.5px; color: Theme.fg-secondary; vertical-alignment: center; }
+                            Rectangle {
+                                width: 240px;
+                                height: 32px;
+                                border-radius: 6px;
+                                background: Theme.bg-panel;
+                                border-width: 1px;
+                                border-color: Theme.divider;
+                                HorizontalLayout {
+                                    padding-left: 12px;
+                                    padding-right: 10px;
+                                    Text { horizontal-stretch: 1; text: sub-autodetect; font-size: 12px; color: Theme.fg-primary; vertical-alignment: center; overflow: elide; }
+                                    Rectangle {
+                                        width: 14px;
+                                        height: 32px;
+                                        IconGlyph { y: 9px; name: "chevron-down"; size: 13px; color: Theme.fg-muted; }
+                                    }
+                                }
+                                TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { root.cycle-sub-autodetect(); }
+                                }
+                            }
+                        }
+
+                        Rectangle { height: 1px; background: Theme.divider; }
+
+                        Text { text: "On-Screen Display"; font-size: 14px; font-weight: 600; color: Theme.fg-primary; }
+                        HorizontalLayout {
+                            Text { horizontal-stretch: 1; text: "Show keyboard shortcut + action OSD"; font-size: 12.5px; color: Theme.fg-secondary; vertical-alignment: center; }
+                            TogglePill { checked <=> root.show-shortcut-osd; }
+                        }
+                    }
+
+                    // CATEGORY 1: INTERFACE
+                    if active-category == 1 : VerticalLayout {
+                        spacing: 16px;
+                        Text { text: "Layout & Feedback"; font-size: 14px; font-weight: 600; color: Theme.fg-primary; }
+                        HorizontalLayout {
+                            Text { horizontal-stretch: 1; text: "Show shortcut + action OSD"; font-size: 12.5px; color: Theme.fg-secondary; vertical-alignment: center; }
+                            TogglePill { checked <=> root.show-shortcut-osd; }
+                        }
+                        HorizontalLayout {
+                            Text { horizontal-stretch: 1; text: "Start directly in Player view"; font-size: 12.5px; color: Theme.fg-secondary; vertical-alignment: center; }
+                            TogglePill { checked <=> root.start-in-player; }
+                        }
+                        HorizontalLayout {
+                            Text { horizontal-stretch: 1; text: "Float miniplayer by default"; font-size: 12.5px; color: Theme.fg-secondary; vertical-alignment: center; }
+                            TogglePill { checked <=> root.default-miniplayer-floating; }
+                        }
+                        Rectangle { height: 1px; background: Theme.divider; }
+                        HorizontalLayout {
+                            spacing: 10px;
+                            alignment: start;
+                            SettingsActionBtn {
+                                width: 170px;
+                                label: "Customize Player Bar";
+                                clicked => { root.open-customize(); }
+                            }
+                        }
+                    }
+
+                    // CATEGORY 2: PRIVACY
+                    if active-category == 2 : VerticalLayout {
+                        spacing: 16px;
+                        Text { text: "Playback History"; font-size: 14px; font-weight: 600; color: Theme.fg-primary; }
+                        HorizontalLayout {
+                            Text { horizontal-stretch: 1; text: "Remember recently played files & progress"; font-size: 12.5px; color: Theme.fg-secondary; vertical-alignment: center; }
+                            TogglePill { checked <=> root.save-history; }
+                        }
+                        Rectangle { height: 1px; background: Theme.divider; }
+                        Text { text: "Cleanup"; font-size: 14px; font-weight: 600; color: Theme.fg-primary; }
+                        HorizontalLayout {
+                            spacing: 10px;
+                            alignment: start;
+                            SettingsActionBtn {
+                                width: 170px;
+                                label: "Clear Recent History";
+                                danger: true;
+                                clicked => { root.request-confirm-action("clear-history"); }
+                            }
+                            SettingsActionBtn {
+                                width: 165px;
+                                label: "Clear All Bookmarks";
+                                danger: true;
+                                clicked => { root.request-confirm-action("clear-bookmarks"); }
+                            }
+                        }
+                    }
+
+                    // CATEGORY 3: CONTROLS
+                    if active-category == 3 : VerticalLayout {
+                        spacing: 16px;
+                        Text { text: "Input Behavior"; font-size: 14px; font-weight: 600; color: Theme.fg-primary; }
+                        HorizontalLayout {
+                            Text { horizontal-stretch: 1; text: "Mouse wheel / arrow volume step"; font-size: 12.5px; color: Theme.fg-secondary; vertical-alignment: center; }
+                            SettingsSelectBtn {
+                                width: 140px;
+                                value: wheel-volume-step + "%";
+                                clicked => { root.cycle-wheel-step(); }
+                            }
+                        }
+                        HorizontalLayout {
+                            Text { horizontal-stretch: 1; text: "Arrow-key skip interval"; font-size: 12.5px; color: Theme.fg-secondary; vertical-alignment: center; }
+                            SettingsSelectBtn {
+                                width: 140px;
+                                value: skip-interval-sec + " seconds";
+                                clicked => { root.cycle-skip-interval(); }
+                            }
+                        }
+                        Rectangle { height: 1px; background: Theme.divider; }
+                        HorizontalLayout {
+                            spacing: 10px;
+                            alignment: start;
+                            SettingsActionBtn {
+                                width: 165px;
+                                label: "Keyboard Shortcuts";
+                                clicked => { root.open-shortcuts(); }
+                            }
+                            SettingsActionBtn {
+                                width: 165px;
+                                label: "Customize Player Bar";
+                                clicked => { root.open-customize(); }
+                            }
+                        }
+                    }
+
+                    // CATEGORY 4: PLAYBACK
+                    if active-category == 4 : VerticalLayout {
+                        spacing: 16px;
+                        Text { text: "Playback Defaults"; font-size: 14px; font-weight: 600; color: Theme.fg-primary; }
+                        HorizontalLayout {
+                            Text { horizontal-stretch: 1; text: "Default playback speed"; font-size: 12.5px; color: Theme.fg-secondary; vertical-alignment: center; }
+                            SettingsSelectBtn {
+                                width: 140px;
+                                value: default-rate + "x";
+                                clicked => { root.cycle-default-rate(); }
+                            }
+                        }
+                        HorizontalLayout {
+                            Text { horizontal-stretch: 1; text: "Offer Resume prompt on unfinished media"; font-size: 12.5px; color: Theme.fg-secondary; vertical-alignment: center; }
+                            TogglePill { checked <=> root.auto-resume; }
+                        }
+                        HorizontalLayout {
+                            Text { horizontal-stretch: 1; text: "Repeat track by default"; font-size: 12.5px; color: Theme.fg-secondary; vertical-alignment: center; }
+                            TogglePill { checked <=> root.default-repeat; }
+                        }
+                        HorizontalLayout {
+                            Text { horizontal-stretch: 1; text: "Shuffle queue by default"; font-size: 12.5px; color: Theme.fg-secondary; vertical-alignment: center; }
+                            TogglePill { checked <=> root.default-shuffle; }
+                        }
+                    }
+
+                    // CATEGORY 5: VIDEO
+                    if active-category == 5 : VerticalLayout {
+                        spacing: 16px;
+                        Text { text: "Video Defaults"; font-size: 14px; font-weight: 600; color: Theme.fg-primary; }
+                        HorizontalLayout {
+                            Text { horizontal-stretch: 1; text: "Default crop geometry"; font-size: 12.5px; color: Theme.fg-secondary; vertical-alignment: center; }
+                            SettingsSelectBtn {
+                                width: 140px;
+                                value: default-crop;
+                                clicked => { root.cycle-default-crop(); }
+                            }
+                        }
+                        HorizontalLayout {
+                            Text { horizontal-stretch: 1; text: "Default aspect ratio"; font-size: 12.5px; color: Theme.fg-secondary; vertical-alignment: center; }
+                            SettingsSelectBtn {
+                                width: 140px;
+                                value: default-aspect;
+                                clicked => { root.cycle-default-aspect(); }
+                            }
+                        }
+                        Rectangle { height: 1px; background: Theme.divider; }
+                        Text { text: "Snapshots & Captures"; font-size: 14px; font-weight: 600; color: Theme.fg-primary; }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Rectangle {
+                                horizontal-stretch: 1;
+                                height: 34px;
+                                border-radius: 6px;
+                                background: Theme.bg-input;
+                                border-width: 1px;
+                                border-color: Theme.divider;
+                                Text {
+                                    x: 10px;
+                                    width: parent.width - 20px;
+                                    height: parent.height;
+                                    text: output-dir;
+                                    font-size: 11.5px;
+                                    color: Theme.fg-primary;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
+                            }
+                            SettingsActionBtn { width: 90px; label: "Browse"; clicked => { root.pick-output-dir(); } }
+                            SettingsActionBtn { width: 76px; label: "Open"; clicked => { root.open-output-dir(); } }
+                        }
+                    }
+
+                    // CATEGORY 9: NETWORK
+                    if active-category == 9 : VerticalLayout {
+                        spacing: 16px;
+                        Text { text: "Streaming Buffer"; font-size: 14px; font-weight: 600; color: Theme.fg-primary; }
+                        HorizontalLayout {
+                            Text { horizontal-stretch: 1; text: "Network caching latency"; font-size: 12.5px; color: Theme.fg-secondary; vertical-alignment: center; }
+                            SettingsSelectBtn {
+                                width: 140px;
+                                value: network-caching-ms + " ms";
+                                clicked => { root.cycle-network-caching(); }
+                            }
+                        }
+                        Text {
+                            text: "Higher values smooth out stuttering HLS/RTSP/HTTP streams; lower values reduce live latency.";
+                            font-size: 11.5px;
+                            color: Theme.fg-muted;
+                            wrap: word-wrap;
+                        }
+                        Rectangle { height: 1px; background: Theme.divider; }
+                        HorizontalLayout {
+                            alignment: start;
+                            SettingsActionBtn {
+                                width: 185px;
+                                label: "Clear Network History";
+                                danger: true;
+                                clicked => { root.request-confirm-action("clear-network"); }
+                            }
+                        }
+                    }
+
+                    // CATEGORY 10: PERFORMANCE
+                    if active-category == 10 : VerticalLayout {
+                        spacing: 16px;
+                        Text { text: "Decoding & Caching"; font-size: 14px; font-weight: 600; color: Theme.fg-primary; }
+                        HorizontalLayout {
+                            Text { horizontal-stretch: 1; text: "Hardware decoding (DXVA2 / D3D11, restart to apply)"; font-size: 12.5px; color: Theme.fg-secondary; vertical-alignment: center; }
+                            TogglePill { checked <=> root.hw-accel; }
+                        }
+                        HorizontalLayout {
+                            Text { horizontal-stretch: 1; text: "Local file caching"; font-size: 12.5px; color: Theme.fg-secondary; vertical-alignment: center; }
+                            SettingsSelectBtn {
+                                width: 140px;
+                                value: file-caching-ms + " ms";
+                                clicked => { root.cycle-file-caching(); }
+                            }
+                        }
+                        Rectangle { height: 1px; background: Theme.divider; }
+                        Text { text: "Engine Diagnostics"; font-size: 14px; font-weight: 600; color: Theme.fg-primary; }
+                        Text { text: "Engine: " + vlc-version; font-size: 12px; color: Theme.fg-secondary; wrap: word-wrap; }
+                        Text { text: "Video output: " + (using-native-hwnd ? "Native Win32 D3D11 HWND" : "Software FrameHub"); font-size: 12px; color: Theme.fg-secondary; }
+                        if developer-mode : Text {
+                            text: "[DEV] Log file: " + log-file-path + " (" + log-level + ")";
+                            font-size: 11px;
+                            color: Theme.accent;
+                            wrap: word-wrap;
+                        }
+                    }
+
+                    // CATEGORY 11: RECORDING
+                    if active-category == 11 : VerticalLayout {
+                        spacing: 16px;
+                        Text { text: "Output Directory"; font-size: 14px; font-weight: 600; color: Theme.fg-primary; }
+                        Text {
+                            text: "Live recordings (.mkv via libVLC sout stream copy) and video snapshots are saved to this folder.";
+                            font-size: 12px;
+                            color: Theme.fg-muted;
+                            wrap: word-wrap;
+                        }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Rectangle {
+                                horizontal-stretch: 1;
+                                height: 34px;
+                                border-radius: 6px;
+                                background: Theme.bg-input;
+                                border-width: 1px;
+                                border-color: Theme.divider;
+                                Text {
+                                    x: 10px;
+                                    width: parent.width - 20px;
+                                    height: parent.height;
+                                    text: output-dir;
+                                    font-size: 11.5px;
+                                    color: Theme.fg-primary;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
+                            }
+                            SettingsActionBtn { width: 90px; label: "Browse"; clicked => { root.pick-output-dir(); } }
+                            SettingsActionBtn { width: 76px; label: "Open"; clicked => { root.open-output-dir(); } }
+                        }
+                    }
+
+                    // CATEGORY 12: EXTENSIONS
+                    if active-category == 12 : VerticalLayout {
+                        spacing: 16px;
+                        Text { text: "libVLC Plugins & App Data"; font-size: 14px; font-weight: 600; color: Theme.fg-primary; }
+                        Text { text: "Detected libVLC plugin modules: " + plugin-count + " (.dll)"; font-size: 12.5px; color: Theme.fg-secondary; }
+                        Text { text: "Settings file: " + state-file-path-str; font-size: 11.5px; color: Theme.fg-muted; wrap: word-wrap; }
+                        Text { text: "Log file: " + log-file-path; font-size: 11.5px; color: Theme.fg-muted; wrap: word-wrap; }
+                        HorizontalLayout {
+                            alignment: start;
+                            SettingsActionBtn {
+                                width: 170px;
+                                label: "Open App Data Folder";
+                                clicked => { root.open-data-dir(); }
+                            }
+                        }
+                    }
+                }
+            }
+            }
+        }
+    }
+}
+
+export component CustomizePlayerModal inherits Rectangle {
+    in-out property <[ToolbarItemData]> items: [];
+    callback toggle-item(int);
+    callback close();
+    callback save();
+
+    width: 820px;
+    height: 540px;
+    border-radius: 14px;
+    background: Theme.bg-surface;
+    border-width: 1px;
+    border-color: Theme.divider-bright;
+    drop-shadow-blur: 36px;
+    drop-shadow-color: #000000B8;
+    drop-shadow-offset-y: 12px;
+
+    TouchArea {}
+
+    VerticalLayout {
+        padding: 20px;
+        spacing: 14px;
+
+        HorizontalLayout {
+            Text {
+                horizontal-stretch: 1;
+                text: Strings.menu-customize;
+                font-size: 15px;
+                font-weight: 600;
+                color: Theme.fg-primary;
+                vertical-alignment: center;
+            }
+            IconBtn {
+                icon: "close";
+                icon-size: 14px;
+                clicked => { root.close(); }
+            }
+        }
+
+        Rectangle { height: 1px; background: Theme.divider; }
+
+        Text {
+            text: Strings.customize-desc;
+            font-size: 12px;
+            color: Theme.fg-secondary;
+        }
+
+        Flickable {
+            vertical-stretch: 1;
+            content-height: grid-rows.preferred-height + 16px;
+
+            grid-rows := VerticalLayout {
+                width: parent.width;
+                spacing: 10px;
+                alignment: start;
+                for row in [0, 1, 2, 3, 4] : Rectangle {
+                    visible: row * 5 < items.length;
+                    height: row * 5 < items.length ? 78px : 0px;
+                    HorizontalLayout {
+                        spacing: 10px;
+                        for col in [0, 1, 2, 3, 4] : Rectangle {
+                            horizontal-stretch: 1;
+                            height: 76px;
+                            if row * 5 + col < items.length : Rectangle {
+                                height: 76px;
+                                border-radius: 8px;
+                                background: items[row * 5 + col].enabled ? Theme.accent-dim : Theme.bg-panel;
+                                border-width: 1px;
+                                border-color: items[row * 5 + col].enabled ? Theme.accent : Theme.divider-bright;
+
+                                VerticalLayout {
+                                    alignment: center;
+                                    spacing: 6px;
+                                    Rectangle {
+                                        x: (parent.width - self.width) / 2;
+                                        width: 30px;
+                                        height: 30px;
+                                        border-radius: 6px;
+                                        background: Theme.bg-input;
+                                        border-width: 1px;
+                                        border-color: items[row * 5 + col].enabled ? Theme.accent : Theme.divider;
+                                        IconGlyph {
+                                            x: 7px;
+                                            y: 7px;
+                                            size: 16px;
+                                            color: items[row * 5 + col].enabled ? Theme.accent : Theme.fg-secondary;
+                                            name:
+                                                items[row * 5 + col].id == "backward-10" ? "back-10" :
+                                                items[row * 5 + col].id == "forward-10" ? "fwd-10" :
+                                                items[row * 5 + col].id == "backward-15" ? "back-15" :
+                                                items[row * 5 + col].id == "forward-15" ? "fwd-15" :
+                                                items[row * 5 + col].id == "stop" ? "stop" :
+                                                items[row * 5 + col].id == "snapshot" ? "snapshot" :
+                                                items[row * 5 + col].id == "pip" ? "pip" :
+                                                items[row * 5 + col].id == "playback-speed" ? "speed" :
+                                                items[row * 5 + col].id == "repeat" ? "repeat" :
+                                                items[row * 5 + col].id == "shuffle" ? "shuffle" :
+                                                items[row * 5 + col].id == "record" ? "record" :
+                                                items[row * 5 + col].id == "hdr" ? "hdr" :
+                                                items[row * 5 + col].id == "zoom" ? "zoom" :
+                                                items[row * 5 + col].id == "chapters" ? "chapters" :
+                                                items[row * 5 + col].id == "bookmark" ? "bookmark" : "sliders";
+                                        }
+                                    }
+                                    Text {
+                                        text: items[row * 5 + col].label;
+                                        font-size: 11px;
+                                        color: items[row * 5 + col].enabled ? Theme.fg-primary : Theme.fg-secondary;
+                                        horizontal-alignment: center;
+                                        overflow: elide;
+                                    }
+                                }
+
+                                TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { root.toggle-item(row * 5 + col); }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 10px;
+            Rectangle {
+                width: 86px;
+                height: 34px;
+                border-radius: 7px;
+                background: Theme.bg-elevated;
+                Text {
+                    width: parent.width;
+                    height: parent.height;
+                    text: Strings.btn-cancel;
+                    font-size: 12.5px;
+                    color: Theme.fg-primary;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                TouchArea { mouse-cursor: pointer; clicked => { root.close(); } }
+            }
+            Rectangle { horizontal-stretch: 1; }
+            Rectangle {
+                width: 86px;
+                height: 34px;
+                border-radius: 7px;
+                background: Theme.accent;
+                Text {
+                    width: parent.width;
+                    height: parent.height;
+                    text: Strings.btn-save;
+                    font-size: 12.5px;
+                    font-weight: 600;
+                    color: Theme.accent-fg;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                TouchArea { mouse-cursor: pointer; clicked => { root.save(); } }
+            }
+        }
+    }
+}
+
+export component OpenNetworkModal inherits Rectangle {
+    in-out property <string> url-text: "";
+    in-out property <string> playlist-name: "";
+    out property <bool> input-focused: url-input.has-focus || pl-input.has-focus;
+    pure callback validate-url(string) -> bool;
+    callback close();
+    callback play-stream(string, string);
+
+    property <bool> url-valid: validate-url(url-text);
+
+    width: 680px;
+    height: 410px;
+    border-radius: 14px;
+    background: Theme.bg-surface;
+    border-width: 1px;
+    border-color: Theme.divider-bright;
+    drop-shadow-blur: 36px;
+    drop-shadow-color: #000000B8;
+    drop-shadow-offset-y: 12px;
+
+    TouchArea {}
+
+    VerticalLayout {
+        padding: 22px;
+        spacing: 12px;
+
+        HorizontalLayout {
+            Text {
+                horizontal-stretch: 1;
+                text: Strings.open-network;
+                font-size: 15px;
+                font-weight: 600;
+                color: Theme.fg-primary;
+                vertical-alignment: center;
+            }
+            IconBtn {
+                icon: "close";
+                icon-size: 14px;
+                clicked => {
+                    root.url-text = "";
+                    root.playlist-name = "";
+                    root.close();
+                }
+            }
+        }
+
+        Rectangle { height: 1px; background: Theme.divider; }
+
+        Text { text: Strings.network-url-lbl; font-size: 13px; font-weight: 500; color: Theme.fg-primary; }
+        Text { text: Strings.network-url-hint; font-size: 12px; color: Theme.fg-muted; }
+
+        Rectangle {
+            height: 82px;
+            border-radius: 8px;
+            background: Theme.bg-input;
+            border-width: 1px;
+            border-color: (url-text != "" && !url-valid) ? (Theme.is-light ? #DC2626 : #C84333) : (url-input.has-focus ? Theme.accent : Theme.divider);
+
+            url-input := TextInput {
+                x: 12px;
+                y: 10px;
+                width: parent.width - 24px;
+                height: parent.height - 20px;
+                text <=> root.url-text;
+                font-size: 12.5px;
+                color: Theme.fg-primary;
+                wrap: word-wrap;
+            }
+
+            if url-input.text == "" : Text {
+                x: 12px;
+                y: 10px;
+                text: "e.g., https://www.example.com/stream.m3u8";
+                font-size: 12.5px;
+                color: Theme.fg-muted;
+            }
+        }
+
+        if url-text != "" && !url-valid : Text {
+            text: Strings.network-scheme-err;
+            font-size: 11.5px;
+            color: Theme.is-light ? #B91C1C : #FF6B6B;
+        }
+
+        Text { text: Strings.playlist-name-opt; font-size: 13px; font-weight: 500; color: Theme.fg-primary; }
+        Rectangle {
+            height: 36px;
+            border-radius: 8px;
+            background: Theme.bg-input;
+            border-width: 1px;
+            border-color: pl-input.has-focus ? Theme.accent : Theme.divider;
+
+            pl-input := TextInput {
+                x: 12px;
+                width: parent.width - 24px;
+                height: parent.height;
+                text <=> root.playlist-name;
+                font-size: 12.5px;
+                color: Theme.fg-primary;
+                vertical-alignment: center;
+            }
+
+            if pl-input.text == "" : Text {
+                x: 12px;
+                height: parent.height;
+                text: "e.g., Favorite TV Channels";
+                font-size: 12.5px;
+                color: Theme.fg-muted;
+                vertical-alignment: center;
+            }
+        }
+
+        Rectangle { vertical-stretch: 1; }
+
+        HorizontalLayout {
+            Rectangle {
+                width: 86px;
+                height: 34px;
+                border-radius: 7px;
+                background: Theme.bg-elevated;
+                Text {
+                    width: parent.width;
+                    height: parent.height;
+                    text: Strings.btn-cancel;
+                    font-size: 12.5px;
+                    color: Theme.fg-primary;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        root.url-text = "";
+                        root.playlist-name = "";
+                        root.close();
+                    }
+                }
+            }
+            Rectangle { horizontal-stretch: 1; }
+            Rectangle {
+                width: 110px;
+                height: 34px;
+                border-radius: 7px;
+                background: url-valid ? Theme.accent : Theme.bg-elevated;
+                Text {
+                    width: parent.width;
+                    height: parent.height;
+                    text: Strings.btn-play-stream;
+                    font-size: 12.5px;
+                    font-weight: 600;
+                    color: url-valid ? Theme.accent-fg : Theme.fg-muted;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                TouchArea {
+                    mouse-cursor: url-valid ? pointer : default;
+                    clicked => {
+                        if (root.url-valid) {
+                            let u = root.url-text;
+                            let p = root.playlist-name;
+                            root.url-text = "";
+                            root.playlist-name = "";
+                            root.play-stream(u, p);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component NewPlaylistModal inherits Rectangle {
+    in-out property <string> name-text: "";
+    out property <bool> input-focused: np-input.has-focus;
+    pure callback is-nonblank(string) -> bool;
+    callback close();
+    callback create(string);
+
+    property <bool> name-valid: is-nonblank(name-text);
+
+    width: 520px;
+    height: 250px;
+    border-radius: 14px;
+    background: Theme.bg-surface;
+    border-width: 1px;
+    border-color: Theme.divider-bright;
+    drop-shadow-blur: 36px;
+    drop-shadow-color: #000000B8;
+    drop-shadow-offset-y: 12px;
+
+    TouchArea {}
+
+    VerticalLayout {
+        padding: 22px;
+        spacing: 14px;
+
+        HorizontalLayout {
+            Text { horizontal-stretch: 1; text: Strings.new-playlist; font-size: 15px; font-weight: 600; color: Theme.fg-primary; vertical-alignment: center; }
+            IconBtn {
+                icon: "close";
+                icon-size: 14px;
+                clicked => {
+                    root.name-text = "";
+                    root.close();
+                }
+            }
+        }
+        Rectangle { height: 1px; background: Theme.divider; }
+        Text { text: Strings.playlist-details; font-size: 13px; font-weight: 500; color: Theme.fg-primary; }
+        Rectangle {
+            height: 36px;
+            border-radius: 8px;
+            background: Theme.bg-input;
+            border-width: 1px;
+            border-color: np-input.has-focus ? Theme.accent : Theme.divider;
+            np-input := TextInput {
+                x: 12px;
+                width: parent.width - 24px;
+                height: parent.height;
+                text <=> root.name-text;
+                font-size: 12.5px;
+                color: Theme.fg-primary;
+                vertical-alignment: center;
+            }
+            if np-input.text == "" : Text {
+                x: 12px;
+                height: parent.height;
+                text: "e.g., Favorite Videos";
+                font-size: 12.5px;
+                color: Theme.fg-muted;
+                vertical-alignment: center;
+            }
+        }
+
+        Rectangle { vertical-stretch: 1; }
+
+        HorizontalLayout {
+            Rectangle {
+                width: 86px;
+                height: 34px;
+                border-radius: 7px;
+                background: Theme.bg-elevated;
+                Text { width: parent.width; height: parent.height; text: Strings.btn-cancel; font-size: 12.5px; color: Theme.fg-primary; horizontal-alignment: center; vertical-alignment: center; }
+                TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        root.name-text = "";
+                        root.close();
+                    }
+                }
+            }
+            Rectangle { horizontal-stretch: 1; }
+            Rectangle {
+                width: 86px;
+                height: 34px;
+                border-radius: 7px;
+                background: name-valid ? Theme.accent : Theme.bg-elevated;
+                Text { width: parent.width; height: parent.height; text: Strings.btn-save; font-size: 12.5px; font-weight: 600; color: name-valid ? Theme.accent-fg : Theme.fg-muted; horizontal-alignment: center; vertical-alignment: center; }
+                TouchArea {
+                    mouse-cursor: name-valid ? pointer : default;
+                    clicked => {
+                        if (root.name-valid) {
+                            let n = root.name-text;
+                            root.name-text = "";
+                            root.create(n);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component KeyboardShortcutsModal inherits Rectangle {
+    in property <int> skip-interval-sec: 10;
+    in-out property <string> filter-text: "";
+    out property <bool> input-focused: sc-search.has-focus;
+    in property <[ShortcutItemData]> shortcuts: [
+        { category: "Basic", action: "Toggle fullscreen", hotkey: "F", global-hotkey: "" },
+        { category: "Basic", action: "Exit fullscreen / close dialog", hotkey: "Esc", global-hotkey: "" },
+        { category: "Basic", action: "Hide / show UI", hotkey: "I / Ctrl + \\", global-hotkey: "" },
+        { category: "Playback", action: "Play / pause", hotkey: "Space", global-hotkey: "" },
+        { category: "Playback", action: "Stop playback", hotkey: "S", global-hotkey: "" },
+        { category: "Playback", action: "Next track", hotkey: "N", global-hotkey: "" },
+        { category: "Playback", action: "Previous track", hotkey: "P", global-hotkey: "" },
+        { category: "Playback", action: "Seek backward 10s", hotkey: "Left", global-hotkey: "" },
+        { category: "Playback", action: "Seek forward 10s", hotkey: "Right", global-hotkey: "" },
+        { category: "Playback", action: "Speed slower / faster", hotkey: "[ / ]", global-hotkey: "" },
+        { category: "Playback", action: "Add quick bookmark", hotkey: "Ctrl + B", global-hotkey: "" },
+        { category: "Audio", action: "Volume up / down", hotkey: "Up / Down", global-hotkey: "" },
+        { category: "Audio", action: "Mute / unmute", hotkey: "M", global-hotkey: "" },
+        { category: "App", action: "Open File(s)", hotkey: "Ctrl + O", global-hotkey: "" },
+        { category: "App", action: "Open Folder", hotkey: "Ctrl + F", global-hotkey: "" },
+        { category: "App", action: "Open Network Stream", hotkey: "Ctrl + N", global-hotkey: "" },
+        { category: "App", action: "Settings", hotkey: "Ctrl + P", global-hotkey: "" },
+        { category: "App", action: "Quit VLC", hotkey: "Ctrl + Q", global-hotkey: "" },
+    ];
+    pure callback shortcut-matches(string, string, string, string) -> bool;
+    pure callback any-shortcut-matches(int, string) -> bool;
+    callback close();
+
+    width: 780px;
+    height: 580px;
+    border-radius: 14px;
+    background: Theme.bg-surface;
+    border-width: 1px;
+    border-color: Theme.divider-bright;
+    drop-shadow-blur: 36px;
+    drop-shadow-color: #000000B8;
+    drop-shadow-offset-y: 12px;
+
+    TouchArea {}
+
+    VerticalLayout {
+        padding: 20px;
+        spacing: 12px;
+
+        HorizontalLayout {
+            vertical-stretch: 0;
+            height: 30px;
+            spacing: 10px;
+            Text { horizontal-stretch: 1; text: Strings.menu-shortcuts; font-size: 15px; font-weight: 600; color: Theme.fg-primary; vertical-alignment: center; }
+
+            Rectangle {
+                width: Math.min(220px, root.width * 0.34);
+                height: 30px;
+                border-radius: 7px;
+                background: Theme.bg-panel;
+                border-width: 1px;
+                border-color: sc-search.has-focus ? Theme.accent : Theme.divider;
+                HorizontalLayout {
+                    padding-left: 9px;
+                    padding-right: 9px;
+                    spacing: 6px;
+                    Rectangle {
+                        width: 14px;
+                        height: 30px;
+                        IconGlyph { y: 8px; name: "search"; size: 13px; color: Theme.fg-muted; }
+                    }
+                    sc-search := TextInput {
+                        horizontal-stretch: 1;
+                        height: 30px;
+                        text <=> root.filter-text;
+                        font-size: 12px;
+                        color: Theme.fg-primary;
+                        vertical-alignment: center;
+                    }
+                }
+                if sc-search.text == "" : Text {
+                    x: 29px;
+                    width: parent.width - 38px;
+                    height: 30px;
+                    text: Strings.search-placeholder;
+                    font-size: 12px;
+                    color: Theme.fg-muted;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+            }
+
+            IconBtn { icon: "close"; icon-size: 14px; clicked => { root.close(); } }
+        }
+
+        HorizontalLayout {
+            vertical-stretch: 0;
+            height: 18px;
+            spacing: 10px;
+            Text { horizontal-stretch: 1; text: Strings.col-action; font-size: 11.5px; font-weight: 600; color: Theme.fg-muted; }
+            Text { width: 160px; text: Strings.col-hotkey; font-size: 11.5px; font-weight: 600; color: Theme.fg-muted; horizontal-alignment: center; }
+            Text { width: 160px; text: Strings.col-global-hotkey; font-size: 11.5px; font-weight: 600; color: Theme.fg-muted; horizontal-alignment: center; }
+        }
+
+        Rectangle { height: 1px; background: Theme.divider; }
+
+        Flickable {
+            vertical-stretch: 1;
+            content-height: sc-col.preferred-height + 16px;
+            sc-col := VerticalLayout {
+                x: 0px;
+                y: 0px;
+                width: parent.width;
+                spacing: 0px;
+                alignment: start;
+
+                if !any-shortcut-matches(root.skip-interval-sec, root.filter-text) : Text {
+                    text: Strings.no-matching-shortcuts;
+                    font-size: 12.5px;
+                    color: Theme.fg-muted;
+                    horizontal-alignment: center;
+                    height: 48px;
+                    vertical-alignment: center;
+                }
+
+                for sc in shortcuts : Rectangle {
+                    property <string> eff-action: sc.hotkey == "Left"
+                        ? ("Seek backward " + root.skip-interval-sec + "s")
+                        : (sc.hotkey == "Right" ? ("Seek forward " + root.skip-interval-sec + "s") : sc.action);
+                    property <bool> matches: shortcut-matches(sc.category, eff-action, sc.hotkey, root.filter-text);
+                    visible: matches;
+                    height: matches ? 42px : 0px;
+                    clip: true;
+
+                    HorizontalLayout {
+                        y: 0px;
+                        height: 36px;
+                        spacing: 10px;
+                        Text { horizontal-stretch: 1; text: eff-action; font-size: 12.5px; color: Theme.fg-secondary; vertical-alignment: center; overflow: elide; }
+                        Rectangle {
+                            width: 160px;
+                            height: 30px;
+                            y: 3px;
+                            border-radius: 6px;
+                            background: Theme.bg-input;
+                            border-width: 1px;
+                            border-color: Theme.divider;
+                            Text {
+                                width: parent.width;
+                                height: parent.height;
+                                text: sc.hotkey;
+                                font-size: 12px;
+                                color: Theme.fg-primary;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+                        Rectangle {
+                            width: 160px;
+                            height: 30px;
+                            y: 3px;
+                            border-radius: 6px;
+                            background: Theme.bg-input;
+                            border-width: 1px;
+                            border-color: Theme.divider;
+                            Text {
+                                width: parent.width;
+                                height: parent.height;
+                                text: sc.global-hotkey != "" ? sc.global-hotkey : "—";
+                                font-size: 12px;
+                                color: Theme.fg-muted;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component OnboardingModal inherits Rectangle {
+    in property <string> folder-path: "";
+    callback browse-folder();
+    callback set-theme-mode(int);
+    callback set-accent-index(int);
+    callback open-shortcuts();
+    callback finish();
+
+    width: 780px;
+    height: 550px;
+    border-radius: 16px;
+    background: Theme.bg-surface;
+    border-width: 1px;
+    border-color: Theme.divider-bright;
+    drop-shadow-blur: 40px;
+    drop-shadow-color: #000000CC;
+    drop-shadow-offset-y: 14px;
+
+    TouchArea {}
+
+    VerticalLayout {
+        padding: 32px;
+        spacing: 16px;
+        alignment: center;
+
+        Rectangle {
+            x: (parent.width - self.width) / 2;
+            width: 72px;
+            height: 72px;
+            VlcConeIcon {
+                width: 72px;
+                height: 72px;
+                size: 72px;
+            }
+        }
+
+        Text {
+            text: Strings.welcome-title;
+            font-size: 25px;
+            font-weight: 500;
+            color: Theme.fg-primary;
+            horizontal-alignment: center;
+        }
+
+        Text {
+            text: Strings.onboarding-desc;
+            font-size: 12.5px;
+            color: Theme.fg-secondary;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+
+        // Theme + Accent quick customization (matching Juxtopposed video 19:48!)
+        HorizontalLayout {
+            alignment: center;
+            spacing: 14px;
+
+            Rectangle {
+                width: 210px;
+                height: 32px;
+                border-radius: 6px;
+                background: Theme.bg-panel;
+                border-width: 1px;
+                border-color: Theme.divider;
+                clip: true;
+                HorizontalLayout {
+                    for t in [{ idx: 0, lbl: Strings.theme-dark }, { idx: 1, lbl: Strings.theme-light }, { idx: 2, lbl: Strings.theme-system }] : Rectangle {
+                        horizontal-stretch: 1;
+                        background: Theme.mode == t.idx ? Theme.accent-dim : transparent;
+                        Text {
+                            width: parent.width;
+                            height: parent.height;
+                            text: t.lbl;
+                            font-size: 11.5px;
+                            font-weight: Theme.mode == t.idx ? 600 : 400;
+                            color: Theme.mode == t.idx ? Theme.accent : Theme.fg-secondary;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        TouchArea { mouse-cursor: pointer; clicked => { root.set-theme-mode(t.idx); } }
+                    }
+                }
+            }
+
+            Rectangle {
+                width: 240px;
+                height: 32px;
+                border-radius: 6px;
+                background: Theme.bg-input;
+                border-width: 1px;
+                border-color: Theme.divider;
+                HorizontalLayout {
+                    padding: 5px;
+                    spacing: 4px;
+                    for col[idx] in Theme.accent-palette : Rectangle {
+                        horizontal-stretch: 1;
+                        height: 22px;
+                        border-radius: 4px;
+                        background: col;
+                        border-width: Theme.accent-index == idx ? 2px : 0px;
+                        border-color: Theme.is-light ? #141414 : #FFFFFF;
+                        TouchArea { mouse-cursor: pointer; clicked => { root.set-accent-index(idx); } }
+                    }
+                }
+            }
+        }
+
+        VerticalLayout {
+            spacing: 8px;
+            Text {
+                text: Strings.onboarding-choose-folder;
+                font-size: 12px;
+                color: Theme.fg-muted;
+                horizontal-alignment: center;
+            }
+            HorizontalLayout {
+                alignment: center;
+                spacing: 8px;
+                Rectangle {
+                    width: 320px;
+                    height: 36px;
+                    border-radius: 7px;
+                    background: Theme.bg-input;
+                    border-width: 1px;
+                    border-color: Theme.divider;
+                    Text {
+                        x: 12px;
+                        width: parent.width - 24px;
+                        height: parent.height;
+                        text: folder-path;
+                        font-size: 12.5px;
+                        color: Theme.fg-primary;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                }
+                Rectangle {
+                    width: 88px;
+                    height: 36px;
+                    border-radius: 7px;
+                    background: Theme.bg-elevated;
+                    border-width: 1px;
+                    border-color: Theme.divider;
+                    Text {
+                        width: parent.width;
+                        height: parent.height;
+                        text: Strings.btn-browse;
+                        font-size: 12.5px;
+                        color: Theme.fg-primary;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    TouchArea { mouse-cursor: pointer; clicked => { root.browse-folder(); } }
+                }
+            }
+        }
+
+        HorizontalLayout {
+            alignment: space-between;
+            Rectangle {
+                width: 150px;
+                height: 36px;
+                border-radius: 7px;
+                background: Theme.bg-elevated;
+                border-width: 1px;
+                border-color: Theme.divider;
+                Text {
+                    width: parent.width;
+                    height: parent.height;
+                    text: Strings.menu-shortcuts;
+                    font-size: 12px;
+                    color: Theme.fg-secondary;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                TouchArea { mouse-cursor: pointer; clicked => { root.open-shortcuts(); } }
+            }
+            Rectangle {
+                width: 112px;
+                height: 36px;
+                border-radius: 7px;
+                background: Theme.accent;
+                Text {
+                    width: parent.width;
+                    height: parent.height;
+                    text: Strings.get-started;
+                    font-size: 13px;
+                    font-weight: 600;
+                    color: Theme.accent-fg;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                TouchArea { mouse-cursor: pointer; clicked => { root.finish(); } }
+            }
+        }
+    }
+}
+
+export component AboutModal inherits Rectangle {
+    in property <string> vlc-version: "";
+    callback close();
+
+    width: 460px;
+    height: 290px;
+    border-radius: 14px;
+    background: Theme.bg-surface;
+    border-width: 1px;
+    border-color: Theme.divider-bright;
+    drop-shadow-blur: 32px;
+    drop-shadow-color: #000000B8;
+
+    TouchArea {}
+
+    VerticalLayout {
+        padding: 24px;
+        spacing: 14px;
+        alignment: center;
+
+        Rectangle {
+            x: (parent.width - self.width) / 2;
+            width: 52px;
+            height: 52px;
+            VlcConeIcon { size: 52px; }
+        }
+        Text { text: "VLC Redesign (Rust + Slint)"; font-size: 17px; font-weight: 600; color: Theme.fg-primary; horizontal-alignment: center; }
+        Text { text: "Engine: " + vlc-version; font-size: 12.5px; color: Theme.accent; horizontal-alignment: center; }
+        Text { text: Strings.about-desc; font-size: 12px; color: Theme.fg-secondary; horizontal-alignment: center; wrap: word-wrap; }
+
+        Rectangle {
+            x: (parent.width - self.width) / 2;
+            width: 96px;
+            height: 34px;
+            border-radius: 7px;
+            background: Theme.bg-elevated;
+            Text { width: parent.width; height: parent.height; text: Strings.btn-close; font-size: 12.5px; color: Theme.fg-primary; horizontal-alignment: center; vertical-alignment: center; }
+            TouchArea { mouse-cursor: pointer; clicked => { root.close(); } }
+        }
+    }
+}
+
+export component ConfirmModal inherits Rectangle {
+    in property <string> title: "Confirm Action";
+    in property <string> message: "";
+    callback cancel();
+    callback confirm();
+
+    width: 460px;
+    height: 200px;
+    border-radius: 14px;
+    background: Theme.bg-surface;
+    border-width: 1px;
+    border-color: Theme.divider-bright;
+    drop-shadow-blur: 32px;
+    drop-shadow-color: #000000B8;
+
+    TouchArea {}
+
+    VerticalLayout {
+        padding: 22px;
+        spacing: 12px;
+
+        Text { text: title; font-size: 16px; font-weight: 600; color: Theme.fg-primary; }
+        Text { text: message; font-size: 12.5px; color: Theme.fg-secondary; wrap: word-wrap; }
+        Rectangle { vertical-stretch: 1; }
+        HorizontalLayout {
+            spacing: 10px;
+            Rectangle { horizontal-stretch: 1; }
+            SettingsActionBtn { width: 92px; label: Strings.btn-cancel; clicked => { root.cancel(); } }
+            SettingsActionBtn { width: 104px; label: Strings.btn-confirm; danger: true; clicked => { root.confirm(); } }
+        }
+    }
+}

@@ -1,0 +1,869 @@
+import { Theme } from "theme.slint";
+import { Strings } from "i18n.slint";
+import { IconGlyph } from "icons.slint";
+import { IconBtn, TogglePill, FigmaSlider } from "controls.slint";
+import { TrackEntry, MediaItemData, BookmarkItem } from "types.slint";
+
+export component EffectsDrawer inherits Rectangle {
+    // 0 = Playback, 1 = Video, 2 = Audio, 3 = Subtitles, 4 = Queue
+    in-out property <int> active-tab: 2;
+
+    // Playback
+    in-out property <float> playback-rate: 1.0;
+    in-out property <bool> repeat-enabled: false;
+    in-out property <bool> shuffle-enabled: false;
+    in property <bool> is-recording: false;
+
+    // Video Essential & Crop
+    in-out property <bool> video-adjust-enabled: false;
+    in-out property <float> vid-brightness: 1.0; // 0.0 .. 2.0
+    in-out property <float> vid-contrast: 1.0;   // 0.0 .. 2.0
+    in-out property <float> vid-hue: 0.0;        // -180 .. 180
+    in-out property <float> vid-saturation: 1.0; // 0.0 .. 3.0
+    in-out property <float> vid-gamma: 1.0;      // 0.01 .. 10.0
+    in-out property <string> active-crop: "Default";
+    in-out property <string> active-aspect: "Default";
+
+    // Audio & Equalizer
+    in-out property <bool> eq-enabled: false;
+    in-out property <int> eq-preset-index: 0;
+    in property <string> eq-preset-name: "Flat";
+    in-out property <float> eq-preamp: 12.0; // -20 .. +20 dB
+    in-out property <[float]> eq-bands: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    in property <[TrackEntry]> audio-tracks: [];
+    in-out property <int> current-audio-track: -1;
+    in-out property <int> audio-delay-ms: 0;
+
+    // Subtitles
+    in property <[TrackEntry]> subtitle-tracks: [];
+    in-out property <int> current-sub-track: -1;
+    in-out property <int> sub-delay-ms: 0;
+    in-out property <bool> embedded-sub-format: false;
+
+    // Queue & Bookmarks
+    in property <[MediaItemData]> queue-items: [];
+    in property <[BookmarkItem]> bookmarks: [];
+    in property <string> current-media-path: "";
+
+    callback close-drawer();
+    callback set-rate(float);
+    callback take-snapshot();
+    callback toggle-record();
+    callback add-bookmark();
+    callback jump-bookmark(int);
+    callback remove-bookmark(int);
+    callback apply-video-adjust();
+    callback reset-video-adjust();
+    callback set-crop(string);
+    callback set-aspect(string);
+    callback toggle-eq(bool);
+    callback cycle-eq-preset();
+    callback set-eq-preamp(float);
+    callback set-eq-band(int, float);
+    callback select-audio-track(int);
+    callback set-audio-delay(int);
+    callback select-sub-track(int);
+    callback load-subtitle-file();
+    callback set-sub-delay(int);
+    callback set-embedded-sub-format(bool);
+    callback refresh-tracks();
+    callback open-advanced-settings(int);
+    callback play-queue-item(MediaItemData);
+
+    width: 320px;
+    horizontal-stretch: 0;
+    clip: true;
+    background: Theme.bg-surface;
+
+    Rectangle {
+        x: 0px;
+        width: 1px;
+        height: parent.height;
+        background: Theme.divider;
+    }
+
+    VerticalLayout {
+        width: parent.width;
+        height: parent.height;
+        // Top Tabs matching Subtitles.png (Playback | Video | Audio | Subtitles | Queue)
+        Rectangle {
+            width: parent.width;
+            height: 46px;
+            background: Theme.bg-surface;
+
+            Rectangle {
+                y: parent.height - 1px;
+                width: parent.width;
+                height: 1px;
+                background: Theme.divider;
+            }
+
+            HorizontalLayout {
+                padding-left: 6px;
+                padding-right: 6px;
+                spacing: 2px;
+
+                for tab in [
+                    { idx: 0, label: Strings.tab-playback },
+                    { idx: 1, label: Strings.tab-video },
+                    { idx: 2, label: Strings.tab-audio },
+                    { idx: 3, label: Strings.tab-sub },
+                    { idx: 4, label: Strings.tab-queue },
+                ] : Rectangle {
+                    horizontal-stretch: 1;
+                    min-width: 44px;
+                    height: 46px;
+                    background: tab-ta.has-hover ? Theme.bg-elevated.with-alpha(0.5) : transparent;
+
+                    Text {
+                        width: parent.width;
+                        height: parent.height;
+                        text: tab.label;
+                        font-size: 11.5px;
+                        font-weight: active-tab == tab.idx ? 600 : 400;
+                        color: active-tab == tab.idx ? Theme.fg-primary : Theme.fg-secondary;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+
+                    if active-tab == tab.idx : Rectangle {
+                        y: parent.height - 2px;
+                        width: parent.width;
+                        height: 2px;
+                        background: Theme.accent;
+                    }
+
+                    tab-ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            root.active-tab = tab.idx;
+                            if (tab.idx == 2 || tab.idx == 3) {
+                                root.refresh-tracks();
+                            }
+                        }
+                    }
+                }
+
+                IconBtn {
+                    y: 8px;
+                    icon: "close";
+                    icon-size: 13px;
+                    clicked => { root.close-drawer(); }
+                }
+            }
+        }
+
+        // Scrollable Drawer Content
+        Flickable {
+            vertical-stretch: 1;
+            width: parent.width;
+            content-width: root.width;
+            content-height: drawer-body.preferred-height + 24px;
+
+            drawer-body := VerticalLayout {
+                width: root.width;
+                padding: 14px;
+                spacing: 14px;
+                alignment: start;
+
+                // TAB 0: PLAYBACK
+                if active-tab == 0 : VerticalLayout {
+                    spacing: 14px;
+                    Text { text: Strings.speed-title; font-size: 13px; font-weight: 600; color: Theme.fg-primary; }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        for sp in [
+                            { lbl: "0.5x", val: 0.5 },
+                            { lbl: "0.75x", val: 0.75 },
+                            { lbl: "1.0x", val: 1.0 },
+                            { lbl: "1.25x", val: 1.25 },
+                            { lbl: "1.5x", val: 1.5 },
+                            { lbl: "2.0x", val: 2.0 },
+                        ] : Rectangle {
+                            horizontal-stretch: 1;
+                            height: 30px;
+                            border-radius: 6px;
+                            background: Math.abs(playback-rate - sp.val) < 0.05 ? Theme.accent-dim : Theme.bg-panel;
+                            border-width: 1px;
+                            border-color: Math.abs(playback-rate - sp.val) < 0.05 ? Theme.accent : Theme.divider;
+                            Text {
+                                width: parent.width;
+                                height: parent.height;
+                                text: sp.lbl;
+                                font-size: 11px;
+                                color: Math.abs(playback-rate - sp.val) < 0.05 ? Theme.fg-primary : Theme.fg-secondary;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                            TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => {
+                                    root.playback-rate = sp.val;
+                                    root.set-rate(sp.val);
+                                }
+                            }
+                        }
+                    }
+
+                    Rectangle { height: 1px; background: Theme.divider; }
+
+                    HorizontalLayout {
+                        Text { horizontal-stretch: 1; text: Strings.repeat-track; font-size: 12.5px; color: Theme.fg-secondary; vertical-alignment: center; }
+                        TogglePill { checked <=> root.repeat-enabled; }
+                    }
+                    HorizontalLayout {
+                        Text { horizontal-stretch: 1; text: Strings.shuffle-queue; font-size: 12.5px; color: Theme.fg-secondary; vertical-alignment: center; }
+                        TogglePill { checked <=> root.shuffle-enabled; }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Rectangle {
+                            horizontal-stretch: 1;
+                            height: 36px;
+                            border-radius: 7px;
+                            background: snap-ta.has-hover ? Theme.bg-elevated : Theme.bg-panel;
+                            border-width: 1px;
+                            border-color: snap-ta.has-hover ? Theme.divider-bright : Theme.divider;
+                            Text {
+                                width: parent.width;
+                                height: parent.height;
+                                text: Strings.take-snapshot;
+                                font-size: 12px;
+                                color: Theme.fg-primary;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                            snap-ta := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.take-snapshot(); }
+                            }
+                        }
+                        Rectangle {
+                            horizontal-stretch: 1;
+                            height: 36px;
+                            border-radius: 7px;
+                            background: is-recording ? (Theme.is-light ? #DC262624 : #C8433330) : (rec-ta.has-hover ? Theme.bg-elevated : Theme.bg-panel);
+                            border-width: 1px;
+                            border-color: is-recording ? (Theme.is-light ? #C62828 : #E53935) : (rec-ta.has-hover ? Theme.divider-bright : Theme.divider);
+                            Text {
+                                width: parent.width;
+                                height: parent.height;
+                                text: is-recording ? Strings.stop-rec : Strings.record-mkv;
+                                font-size: 12px;
+                                font-weight: is-recording ? 600 : 400;
+                                color: is-recording ? (Theme.is-light ? #B91C1C : #FF6B6B) : Theme.fg-primary;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                            rec-ta := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.toggle-record(); }
+                            }
+                        }
+                    }
+
+                    Rectangle { height: 1px; background: Theme.divider; }
+
+                    HorizontalLayout {
+                        Text { horizontal-stretch: 1; text: Strings.bookmarks-title; font-size: 13px; font-weight: 600; color: Theme.fg-primary; vertical-alignment: center; }
+                        Rectangle {
+                            width: 78px;
+                            height: 26px;
+                            border-radius: 5px;
+                            background: Theme.accent;
+                            Text {
+                                width: parent.width;
+                                height: parent.height;
+                                text: Strings.add-short;
+                                font-size: 11.5px;
+                                font-weight: 600;
+                                color: Theme.accent-fg;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                            TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.add-bookmark(); }
+                            }
+                        }
+                    }
+
+                    if bookmarks.length == 0 : Text {
+                        text: Strings.bookmark-hint;
+                        font-size: 11.5px;
+                        color: Theme.fg-muted;
+                        wrap: word-wrap;
+                    }
+
+                    for bm[bidx] in bookmarks : Rectangle {
+                        height: 34px;
+                        border-radius: 6px;
+                        background: (bm-ta.has-hover || bm-rm.has-hover) ? Theme.bg-elevated : Theme.bg-panel;
+                        border-width: 1px;
+                        border-color: (bm-ta.has-hover || bm-rm.has-hover) ? Theme.divider-bright : Theme.divider;
+
+                        bm-ta := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.jump-bookmark(bm.time-ms); }
+                        }
+
+                        HorizontalLayout {
+                            padding-left: 10px;
+                            padding-right: 6px;
+                            spacing: 8px;
+                            Text {
+                                text: bm.time-str;
+                                font-size: 11.5px;
+                                font-weight: 600;
+                                color: Theme.accent;
+                                vertical-alignment: center;
+                            }
+                            Text {
+                                horizontal-stretch: 1;
+                                text: bm.label;
+                                font-size: 11.5px;
+                                color: Theme.fg-secondary;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+                            bm-rm := IconBtn {
+                                y: 2px;
+                                icon: "close";
+                                icon-size: 11px;
+                                clicked => { root.remove-bookmark(bidx); }
+                            }
+                        }
+                    }
+                }
+
+                // TAB 1: VIDEO (Essential + Crop + Aspect Ratio matching Property 1=expanded-4/5)
+                if active-tab == 1 : VerticalLayout {
+                    spacing: 14px;
+
+                    HorizontalLayout {
+                        Text { horizontal-stretch: 1; text: Strings.video-adjust-title; font-size: 13px; font-weight: 600; color: Theme.fg-primary; vertical-alignment: center; }
+                        TogglePill {
+                            checked <=> root.video-adjust-enabled;
+                            toggled => { root.apply-video-adjust(); }
+                        }
+                    }
+
+                    VerticalLayout {
+                        spacing: 6px;
+                        HorizontalLayout {
+                            Text { horizontal-stretch: 1; text: Strings.lbl-hue; font-size: 12px; color: Theme.fg-secondary; }
+                            Text { text: Math.round(vid-hue) + "°"; font-size: 11px; color: Theme.fg-muted; }
+                        }
+                        FigmaSlider {
+                            center-origin: true;
+                            value: (vid-hue + 180.0) / 360.0;
+                            changed(v) => {
+                                root.vid-hue = v * 360.0 - 180.0;
+                                root.video-adjust-enabled = true;
+                                root.apply-video-adjust();
+                            }
+                        }
+
+                        HorizontalLayout {
+                            Text { horizontal-stretch: 1; text: Strings.lbl-brightness; font-size: 12px; color: Theme.fg-secondary; }
+                            Text { text: Math.round(vid-brightness * 100) + "%"; font-size: 11px; color: Theme.fg-muted; }
+                        }
+                        FigmaSlider {
+                            center-origin: true;
+                            value: vid-brightness / 2.0;
+                            changed(v) => {
+                                root.vid-brightness = v * 2.0;
+                                root.video-adjust-enabled = true;
+                                root.apply-video-adjust();
+                            }
+                        }
+
+                        HorizontalLayout {
+                            Text { horizontal-stretch: 1; text: Strings.lbl-contrast; font-size: 12px; color: Theme.fg-secondary; }
+                            Text { text: Math.round(vid-contrast * 100) + "%"; font-size: 11px; color: Theme.fg-muted; }
+                        }
+                        FigmaSlider {
+                            center-origin: true;
+                            value: vid-contrast / 2.0;
+                            changed(v) => {
+                                root.vid-contrast = v * 2.0;
+                                root.video-adjust-enabled = true;
+                                root.apply-video-adjust();
+                            }
+                        }
+
+                        HorizontalLayout {
+                            Text { horizontal-stretch: 1; text: Strings.lbl-saturation; font-size: 12px; color: Theme.fg-secondary; }
+                            Text { text: Math.round(vid-saturation * 100) + "%"; font-size: 11px; color: Theme.fg-muted; }
+                        }
+                        FigmaSlider {
+                            value: vid-saturation / 3.0;
+                            changed(v) => {
+                                root.vid-saturation = v * 3.0;
+                                root.video-adjust-enabled = true;
+                                root.apply-video-adjust();
+                            }
+                        }
+
+                        HorizontalLayout {
+                            Text { horizontal-stretch: 1; text: Strings.lbl-gamma; font-size: 12px; color: Theme.fg-secondary; }
+                            Text { text: Math.round(vid-gamma * 10) / 10; font-size: 11px; color: Theme.fg-muted; }
+                        }
+                        FigmaSlider {
+                            value: Math.clamp((vid-gamma - 0.1) / 4.9, 0.0, 1.0);
+                            changed(v) => {
+                                root.vid-gamma = 0.1 + v * 4.9;
+                                root.video-adjust-enabled = true;
+                                root.apply-video-adjust();
+                            }
+                        }
+                    }
+
+                    Rectangle { height: 1px; background: Theme.divider; }
+
+                    Text { text: Strings.lbl-crop; font-size: 13px; font-weight: 600; color: Theme.fg-primary; }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        for r in ["Default", "16:9", "21:9", "4:3"] : Rectangle {
+                            horizontal-stretch: 1;
+                            height: 28px;
+                            border-radius: 6px;
+                            background: active-crop == r ? Theme.accent-dim : Theme.bg-panel;
+                            border-width: 1px;
+                            border-color: active-crop == r ? Theme.accent : Theme.divider;
+                            Text {
+                                width: parent.width;
+                                height: parent.height;
+                                text: r;
+                                font-size: 11px;
+                                color: active-crop == r ? Theme.fg-primary : Theme.fg-secondary;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                            TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => {
+                                    root.active-crop = r;
+                                    root.set-crop(r);
+                                }
+                            }
+                        }
+                    }
+
+                    Text { text: Strings.lbl-aspect; font-size: 13px; font-weight: 600; color: Theme.fg-primary; }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        for r in ["Default", "16:9", "16:10", "4:3"] : Rectangle {
+                            horizontal-stretch: 1;
+                            height: 28px;
+                            border-radius: 6px;
+                            background: active-aspect == r ? Theme.accent-dim : Theme.bg-panel;
+                            border-width: 1px;
+                            border-color: active-aspect == r ? Theme.accent : Theme.divider;
+                            Text {
+                                width: parent.width;
+                                height: parent.height;
+                                text: r;
+                                font-size: 11px;
+                                color: active-aspect == r ? Theme.fg-primary : Theme.fg-secondary;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                            TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => {
+                                    root.active-aspect = r;
+                                    root.set-aspect(r);
+                                }
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        height: 32px;
+                        border-radius: 6px;
+                        background: rst-ta.has-hover ? Theme.bg-elevated : Theme.bg-panel;
+                        border-width: 1px;
+                        border-color: Theme.divider;
+                        Text {
+                            width: parent.width;
+                            height: parent.height;
+                            text: Strings.reset-video-filters;
+                            font-size: 12px;
+                            color: Theme.fg-secondary;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        rst-ta := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.reset-video-adjust(); }
+                        }
+                    }
+                }
+
+                // TAB 2: AUDIO & EQUALIZER (matching Property 1=expanded-1.png!)
+                if active-tab == 2 : VerticalLayout {
+                    spacing: 12px;
+
+                    HorizontalLayout {
+                        Text { horizontal-stretch: 1; text: Strings.lbl-equalizer; font-size: 13px; font-weight: 600; color: Theme.fg-primary; vertical-alignment: center; }
+                        TogglePill {
+                            checked <=> root.eq-enabled;
+                            toggled(on) => { root.toggle-eq(on); }
+                        }
+                    }
+
+                    // Preset cycler
+                    Rectangle {
+                        height: 34px;
+                        border-radius: 7px;
+                        background: Theme.bg-panel;
+                        border-width: 1px;
+                        border-color: Theme.divider;
+                        HorizontalLayout {
+                            padding-left: 10px;
+                            padding-right: 10px;
+                            Text {
+                                horizontal-stretch: 1;
+                                text: "Preset: " + eq-preset-name;
+                                font-size: 12px;
+                                color: Theme.fg-primary;
+                                vertical-alignment: center;
+                            }
+                            HorizontalLayout {
+                                spacing: 4px;
+                                alignment: center;
+                                Text {
+                                    text: "Next";
+                                    font-size: 11px;
+                                    color: Theme.accent;
+                                    vertical-alignment: center;
+                                }
+                                Rectangle {
+                                    width: 12px;
+                                    height: 34px;
+                                    IconGlyph {
+                                        y: 11px;
+                                        name: "chevron-down";
+                                        size: 12px;
+                                        color: Theme.accent;
+                                    }
+                                }
+                            }
+                        }
+                        TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.cycle-eq-preset(); }
+                        }
+                    }
+
+                    // Preamp
+                    VerticalLayout {
+                        spacing: 4px;
+                        HorizontalLayout {
+                            Text { horizontal-stretch: 1; text: "Preamp"; font-size: 12px; color: Theme.fg-secondary; vertical-alignment: center; }
+                            Rectangle {
+                                width: 64px;
+                                height: 22px;
+                                border-radius: 4px;
+                                background: Theme.bg-input;
+                                border-width: 1px;
+                                border-color: Theme.divider;
+                                Text {
+                                    width: parent.width;
+                                    height: parent.height;
+                                    text: (Math.round(eq-preamp * 10) / 10) + " dB";
+                                    font-size: 11px;
+                                    color: Theme.fg-primary;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+                        FigmaSlider {
+                            center-origin: true;
+                            value: (eq-preamp + 20.0) / 40.0;
+                            changed(v) => {
+                                let db = v * 40.0 - 20.0;
+                                root.eq-preamp = db;
+                                root.set-eq-preamp(db);
+                            }
+                        }
+                    }
+
+                    // 10 Bands matching Figma: 60 Hz .. 16 KHz
+                    for band[idx] in ["60 Hz", "170 Hz", "310 Hz", "600 Hz", "1 KHz", "3 KHz", "6 KHz", "12 KHz", "14 KHz", "16 KHz"] : VerticalLayout {
+                        spacing: 4px;
+                        HorizontalLayout {
+                            Text { horizontal-stretch: 1; text: band; font-size: 11.5px; color: Theme.fg-secondary; vertical-alignment: center; }
+                            Rectangle {
+                                width: 64px;
+                                height: 20px;
+                                border-radius: 4px;
+                                background: Theme.bg-input;
+                                border-width: 1px;
+                                border-color: Theme.divider;
+                                Text {
+                                    width: parent.width;
+                                    height: parent.height;
+                                    text: (Math.round((idx < eq-bands.length ? eq-bands[idx] : 0.0) * 10) / 10) + " dB";
+                                    font-size: 10.5px;
+                                    color: Theme.fg-primary;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+                        FigmaSlider {
+                            center-origin: true;
+                            value: ((idx < eq-bands.length ? eq-bands[idx] : 0.0) + 20.0) / 40.0;
+                            changed(v) => {
+                                root.set-eq-band(idx, v * 40.0 - 20.0);
+                            }
+                        }
+                    }
+
+                    Rectangle { height: 1px; background: Theme.divider; }
+
+                    Text { text: Strings.lbl-audio-tracks; font-size: 12.5px; font-weight: 600; color: Theme.fg-primary; }
+                    if audio-tracks.length == 0 : Text {
+                        text: Strings.play-media-audio-hint;
+                        font-size: 11.5px;
+                        color: Theme.fg-muted;
+                    }
+                    for tr in audio-tracks : Rectangle {
+                        height: 30px;
+                        border-radius: 6px;
+                        background: tr.id == current-audio-track ? Theme.accent-dim : Theme.bg-panel;
+                        border-width: 1px;
+                        border-color: tr.id == current-audio-track ? Theme.accent : Theme.divider;
+                        Text {
+                            x: 10px;
+                            width: parent.width - 20px;
+                            height: parent.height;
+                            text: tr.name;
+                            font-size: 11.5px;
+                            color: tr.id == current-audio-track ? Theme.fg-primary : Theme.fg-secondary;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                        TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => {
+                                root.current-audio-track = tr.id;
+                                root.select-audio-track(tr.id);
+                            }
+                        }
+                    }
+
+                    Rectangle { height: 1px; background: Theme.divider; }
+
+                    VerticalLayout {
+                        spacing: 6px;
+                        HorizontalLayout {
+                            Text { horizontal-stretch: 1; text: Strings.lbl-audio-delay; font-size: 12px; color: Theme.fg-secondary; vertical-alignment: center; }
+                            Text { text: (audio-delay-ms / 1000.0) + " s"; font-size: 11px; color: Theme.fg-muted; vertical-alignment: center; }
+                        }
+                        FigmaSlider {
+                            center-origin: true;
+                            value: (audio-delay-ms + 5000.0) / 10000.0;
+                            changed(v) => {
+                                let ms = Math.round(v * 10000.0 - 5000.0);
+                                root.audio-delay-ms = ms;
+                                root.set-audio-delay(ms);
+                            }
+                        }
+                    }
+                }
+
+                // TAB 3: SUBTITLES (matching Subtitles.png!)
+                if active-tab == 3 : VerticalLayout {
+                    spacing: 14px;
+
+                    Text { text: Strings.lbl-defaults; font-size: 13px; font-weight: 600; color: Theme.fg-primary; }
+
+                    if subtitle-tracks.length == 0 : Text {
+                        text: Strings.no-subs-hint;
+                        font-size: 11.5px;
+                        color: Theme.fg-muted;
+                    }
+                    for tr in subtitle-tracks : Rectangle {
+                        height: 32px;
+                        border-radius: 6px;
+                        background: tr.id == current-sub-track ? Theme.accent-dim : Theme.bg-panel;
+                        border-width: 1px;
+                        border-color: tr.id == current-sub-track ? Theme.accent : Theme.divider;
+                        Text {
+                            x: 10px;
+                            width: parent.width - 20px;
+                            height: parent.height;
+                            text: tr.name;
+                            font-size: 12px;
+                            color: tr.id == current-sub-track ? Theme.fg-primary : Theme.fg-secondary;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                        TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => {
+                                root.current-sub-track = tr.id;
+                                root.select-sub-track(tr.id);
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        height: 34px;
+                        border-radius: 7px;
+                        background: subf-ta.has-hover ? Theme.bg-elevated : Theme.bg-panel;
+                        border-width: 1px;
+                        border-color: Theme.divider-bright;
+                        Text {
+                            width: parent.width;
+                            height: parent.height;
+                            text: Strings.load-sub-file;
+                            font-size: 12px;
+                            color: Theme.fg-primary;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        subf-ta := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.load-subtitle-file(); }
+                        }
+                    }
+
+                    Rectangle { height: 1px; background: Theme.divider; }
+
+                    Text { text: Strings.lbl-sync; font-size: 13px; font-weight: 600; color: Theme.fg-primary; }
+
+                    VerticalLayout {
+                        spacing: 6px;
+                        HorizontalLayout {
+                            Text { horizontal-stretch: 1; text: Strings.lbl-sub-delay; font-size: 12px; color: Theme.fg-secondary; vertical-alignment: center; }
+                            Rectangle {
+                                width: 72px;
+                                height: 24px;
+                                border-radius: 4px;
+                                background: Theme.bg-input;
+                                border-width: 1px;
+                                border-color: Theme.divider;
+                                Text {
+                                    width: parent.width;
+                                    height: parent.height;
+                                    text: (sub-delay-ms / 1000.0) + " s";
+                                    font-size: 11px;
+                                    color: Theme.fg-primary;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+                        FigmaSlider {
+                            center-origin: true;
+                            value: (sub-delay-ms + 10000.0) / 20000.0;
+                            changed(v) => {
+                                let ms = Math.round(v * 20000.0 - 10000.0);
+                                root.sub-delay-ms = ms;
+                                root.set-sub-delay(ms);
+                            }
+                        }
+                        HorizontalLayout {
+                            Text { text: "-10 s"; font-size: 10.5px; color: Theme.fg-muted; horizontal-stretch: 1; }
+                            Text { text: "0 s"; font-size: 10.5px; color: Theme.fg-muted; horizontal-stretch: 1; horizontal-alignment: center; }
+                            Text { text: "+10 s"; font-size: 10.5px; color: Theme.fg-muted; horizontal-stretch: 1; horizontal-alignment: right; }
+                        }
+                    }
+
+                    Rectangle { height: 1px; background: Theme.divider; }
+
+                    HorizontalLayout {
+                        Text { horizontal-stretch: 1; text: Strings.lbl-embedded-sub; font-size: 12px; color: Theme.fg-secondary; vertical-alignment: center; }
+                        TogglePill {
+                            checked <=> root.embedded-sub-format;
+                            toggled(on) => { root.set-embedded-sub-format(on); }
+                        }
+                    }
+
+                    Rectangle {
+                        height: 34px;
+                        border-radius: 7px;
+                        background: adv-ta.has-hover ? Theme.bg-elevated : transparent;
+                        HorizontalLayout {
+                            alignment: center;
+                            spacing: 6px;
+                            Rectangle {
+                                width: 14px;
+                                height: 34px;
+                                IconGlyph { y: 10px; name: "settings"; size: 14px; color: Theme.fg-secondary; }
+                            }
+                            Text {
+                                text: Strings.open-adv-settings;
+                                font-size: 12px;
+                                color: Theme.fg-secondary;
+                                vertical-alignment: center;
+                            }
+                        }
+                        adv-ta := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.open-advanced-settings(7); }
+                        }
+                    }
+                }
+
+                // TAB 4: PLAY QUEUE
+                if active-tab == 4 : VerticalLayout {
+                    spacing: 8px;
+                    Text {
+                        text: Strings.lbl-play-queue + " (" + queue-items.length + ")";
+                        font-size: 13px;
+                        font-weight: 600;
+                        color: Theme.fg-primary;
+                    }
+                    if queue-items.length == 0 : Text {
+                        text: Strings.queue-empty;
+                        font-size: 12px;
+                        color: Theme.fg-muted;
+                        wrap: word-wrap;
+                    }
+                    for q in queue-items : Rectangle {
+                        height: 40px;
+                        border-radius: 7px;
+                        background: q.path == current-media-path ? Theme.accent-dim : (q-ta.has-hover ? Theme.bg-elevated : Theme.bg-panel);
+                        border-width: 1px;
+                        border-color: q.path == current-media-path ? Theme.accent : (q-ta.has-hover ? Theme.divider-bright : Theme.divider);
+                        HorizontalLayout {
+                            padding-left: 10px;
+                            padding-right: 10px;
+                            spacing: 8px;
+                            Rectangle {
+                                width: 14px;
+                                height: 40px;
+                                IconGlyph {
+                                    y: 13px;
+                                    name: q.is-audio ? "music" : "play";
+                                    size: 13px;
+                                    color: q.path == current-media-path ? Theme.accent : Theme.fg-muted;
+                                    filled: q.path == current-media-path;
+                                }
+                            }
+                            Text {
+                                horizontal-stretch: 1;
+                                text: q.name;
+                                font-size: 12px;
+                                color: q.path == current-media-path ? Theme.fg-primary : Theme.fg-secondary;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+                        }
+                        q-ta := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.play-queue-item(q); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

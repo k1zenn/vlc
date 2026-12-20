@@ -1,0 +1,49 @@
+export struct MediaItemData {
+    path: string,
+    name: string,
+    folder: string,
+    artist: string,
+    is-folder: bool,
+    is-audio: bool,
+    progress: float,
+    duration-str: string,
+    position-str: string,
+    watched: bool,
+}
+
+export struct PlaylistItemData {
+    id: string,
+    name: string,
+    count: int,
+}
+
+export struct TrackEntry {
+    id: int,
+    name: string,
+}
+
+export struct ToolbarItemData {
+    id: string,
+    label: string,
+    enabled: bool,
+    slot: int,
+}
+
+export struct ShortcutItemData {
+    category: string,
+    action: string,
+    hotkey: string,
+    global-hotkey: string,
+}
+
+export struct BreadcrumbItem {
+    label: string,
+    path: string,
+}
+
+export struct BookmarkItem {
+    time-ms: int,
+    time-str: string,
+    label: string,
+    progress: float,
+}

@@ -1,0 +1,231 @@
+import { Theme } from "theme.slint";
+import { IconGlyph } from "icons.slint";
+
+export component IconBtn inherits Rectangle {
+    in property <string> icon;
+    in property <length> icon-size: 16px;
+    in property <color> icon-color: Theme.fg-secondary;
+    in property <color> active-color: Theme.accent;
+    in property <bool> active: false;
+    in property <bool> filled: false;
+    in property <length> radius: 6px;
+    out property <bool> has-hover: ta.has-hover;
+    callback clicked();
+
+    width: 30px;
+    height: 30px;
+    border-radius: radius;
+    background: ta.pressed ? Theme.bg-hover : (active ? (ta.has-hover ? Theme.accent.with-alpha(0.32) : Theme.accent-dim) : (ta.has-hover ? Theme.bg-elevated : transparent));
+
+    IconGlyph {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        name: icon;
+        size: icon-size;
+        color: active ? active-color : (ta.has-hover ? Theme.fg-primary : icon-color);
+        filled: filled;
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component TogglePill inherits Rectangle {
+    in-out property <bool> checked: false;
+    callback toggled(bool);
+
+    width: 60px;
+    height: 26px;
+    border-radius: 5px;
+    background: Theme.bg-input;
+    border-width: 1px;
+    border-color: checked ? Theme.accent.with-alpha(0.55) : Theme.divider-bright;
+
+    // Text label on the opposite side of thumb, matching Figma OFF / ON
+    Text {
+        x: checked ? 7px : 29px;
+        width: 26px;
+        height: parent.height;
+        text: checked ? "ON" : "OFF";
+        font-size: 10px;
+        font-weight: 600;
+        color: checked ? Theme.accent : Theme.fg-secondary;
+        vertical-alignment: center;
+        horizontal-alignment: center;
+    }
+
+    Rectangle {
+        x: checked ? parent.width - self.width - 3px : 3px;
+        y: 3px;
+        width: 22px;
+        height: 20px;
+        border-radius: 3px;
+        background: checked ? Theme.accent : (Theme.is-light ? #8A8A8A : #4B4B4B);
+        animate x { duration: 110ms; easing: ease-out; }
+    }
+
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.checked = !root.checked;
+            root.toggled(root.checked);
+        }
+    }
+}
+
+export component FigmaSlider inherits Rectangle {
+    in-out property <float> value: 0.5; // normalized 0.0 .. 1.0
+    in property <bool> center-origin: false;
+    callback changed(float);
+
+    height: 20px;
+    background: transparent;
+
+    Rectangle {
+        y: (parent.height - self.height) / 2;
+        width: parent.width;
+        height: 8px;
+        border-radius: 4px;
+        background: Theme.bg-input;
+        border-width: 1px;
+        border-color: Theme.divider;
+        clip: true;
+
+        Rectangle {
+            x: center-origin ? Math.min(0.5, Math.clamp(value, 0.0, 1.0)) * parent.width : 0px;
+            width: center-origin
+                ? Math.abs(Math.clamp(value, 0.0, 1.0) - 0.5) * parent.width
+                : Math.clamp(value, 0.0, 1.0) * parent.width;
+            height: parent.height;
+            background: Theme.accent-dim;
+        }
+    }
+
+    // Vertical pill thumb matching Figma sliders
+    Rectangle {
+        x: Math.clamp(value, 0.0, 1.0) * (parent.width - self.width);
+        y: (parent.height - self.height) / 2;
+        width: 7px;
+        height: 16px;
+        border-radius: 3.5px;
+        background: Theme.accent;
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        pointer-event(ev) => {
+            if (ev.kind == PointerEventKind.down || (ev.kind == PointerEventKind.move && self.pressed)) {
+                let norm = Math.clamp(self.mouse-x / parent.width, 0.0, 1.0);
+                root.value = norm;
+                root.changed(norm);
+            }
+        }
+    }
+}
+
+export component WedgeVolumeSlider inherits Rectangle {
+    in-out property <float> volume: 0.8; // 0.0 .. 1.0
+    in property <bool> muted: false;
+    out property <bool> has-hover: ta.has-hover;
+    out property <bool> pressed: ta.pressed;
+    callback changed(float);
+
+    width: 68px;
+    height: 18px;
+    background: transparent;
+
+    // Dark wedge background
+    Path {
+        width: parent.width;
+        height: parent.height;
+        viewbox-x: 0;
+        viewbox-y: 0;
+        viewbox-width: 68;
+        viewbox-height: 18;
+        fill: Theme.bg-input;
+        stroke: Theme.divider;
+        stroke-width: 1px;
+        commands: "M2 14 L66 3 L66 15 Z";
+    }
+
+    // Active green-to-orange fill clipped horizontally by volume
+    Rectangle {
+        x: 0px;
+        y: 0px;
+        width: muted ? 0px : Math.clamp(volume, 0.0, 1.0) * parent.width;
+        height: parent.height;
+        clip: true;
+
+        Path {
+            width: root.width;
+            height: root.height;
+            viewbox-x: 0;
+            viewbox-y: 0;
+            viewbox-width: 68;
+            viewbox-height: 18;
+            fill: @linear-gradient(90deg, #4AB83E 0%, #99C928 70%, #D37918 100%);
+            commands: "M2 14 L66 3 L66 15 Z";
+        }
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        pointer-event(ev) => {
+            if (ev.kind == PointerEventKind.down || (ev.kind == PointerEventKind.move && self.pressed)) {
+                let norm = Math.clamp(self.mouse-x / parent.width, 0.0, 1.0);
+                root.volume = norm;
+                root.changed(norm);
+            }
+        }
+    }
+}
+
+export component VerticalEqSlider inherits Rectangle {
+    in-out property <float> value: 0.5; // 0.0 .. 1.0 (-20dB .. +20dB)
+    callback changed(float);
+
+    min-width: 0px;
+    height: 180px;
+    background: transparent;
+
+    Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: 0px;
+        width: 8px;
+        height: parent.height;
+        border-radius: 4px;
+        background: Theme.bg-input;
+        border-width: 1px;
+        border-color: Theme.divider;
+        clip: true;
+
+        Rectangle {
+            y: (1.0 - Math.clamp(value, 0.0, 1.0)) * parent.height;
+            width: parent.width;
+            height: Math.clamp(value, 0.0, 1.0) * parent.height;
+            background: Theme.accent-dim;
+        }
+    }
+
+    Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: (1.0 - Math.clamp(value, 0.0, 1.0)) * (parent.height - self.height);
+        width: 18px;
+        height: 7px;
+        border-radius: 3.5px;
+        background: Theme.accent;
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        pointer-event(ev) => {
+            if (ev.kind == PointerEventKind.down || (ev.kind == PointerEventKind.move && self.pressed)) {
+                let norm = 1.0 - Math.clamp(self.mouse-y / parent.height, 0.0, 1.0);
+                root.value = norm;
+                root.changed(norm);
+            }
+        }
+    }
+}

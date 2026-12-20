@@ -1,0 +1,721 @@
+import { Theme } from "theme.slint";
+import { Strings } from "i18n.slint";
+import { VlcConeIcon, IconGlyph } from "icons.slint";
+import { IconBtn, WedgeVolumeSlider } from "controls.slint";
+import { ToolbarItemData, BookmarkItem } from "types.slint";
+
+component VideoSeekBar inherits Rectangle {
+    in-out property <float> progress: 0.0;
+    in property <int> total-duration-ms: 0;
+    in property <[BookmarkItem]> bookmarks: [];
+    out property <bool> hovering: ta.has-hover;
+    out property <float> hover-progress: Math.clamp(ta.mouse-x / Math.max(1px, root.width), 0.0, 1.0);
+    callback seek(float);
+
+    height: 28px;
+    background: transparent;
+
+    Rectangle {
+        y: (parent.height - self.height) / 2;
+        width: parent.width;
+        height: 16px;
+        border-radius: 5px;
+        background: Theme.bg-input;
+        border-width: 1px;
+        border-color: Theme.divider;
+        clip: true;
+
+        Rectangle {
+            x: 0px;
+            width: Math.clamp(progress, 0.0, 1.0) * parent.width;
+            height: parent.height;
+            background: Theme.accent-dim;
+        }
+
+        // Bookmark tick markers along the seekbar
+        for bm in bookmarks : Rectangle {
+            x: Math.clamp(bm.progress, 0.0, 1.0) * (parent.width - 2px);
+            y: 2px;
+            width: 2px;
+            height: parent.height - 4px;
+            border-radius: 1px;
+            background: Theme.fg-primary.with-alpha(0.65);
+        }
+    }
+
+    // Crisp vertical orange scrubber thumb matching Player.png
+    Rectangle {
+        x: Math.clamp(progress, 0.0, 1.0) * (parent.width - self.width);
+        y: (parent.height - self.height) / 2;
+        width: 6px;
+        height: 18px;
+        border-radius: 3px;
+        background: Theme.accent;
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        pointer-event(ev) => {
+            if (ev.kind == PointerEventKind.down || (ev.kind == PointerEventKind.move && self.pressed)) {
+                let p = Math.clamp(self.mouse-x / parent.width, 0.0, 1.0);
+                root.progress = p;
+                root.seek(p);
+            }
+        }
+    }
+}
+
+component WaveformSeekBar inherits Rectangle {
+    in-out property <float> progress: 0.0;
+    in property <[BookmarkItem]> bookmarks: [];
+    out property <bool> hovering: ta.has-hover;
+    out property <float> hover-progress: Math.clamp(ta.mouse-x / Math.max(1px, root.width), 0.0, 1.0);
+    callback seek(float);
+
+    height: 28px;
+    clip: true;
+    background: transparent;
+
+    property <[float]> heights: [
+        0.35, 0.65, 0.45, 0.85, 0.55, 0.95, 0.40, 0.72, 0.60, 0.88,
+        0.50, 0.78, 0.42, 0.92, 0.66, 0.48, 0.82, 0.54, 0.70, 0.96,
+        0.44, 0.68, 0.84, 0.52, 0.76, 0.38, 0.90, 0.62, 0.46, 0.80,
+        0.58, 0.74, 0.40, 0.86, 0.64, 0.50, 0.92, 0.46, 0.72, 0.56,
+        0.82, 0.44, 0.68, 0.90, 0.52, 0.76, 0.38, 0.62
+    ];
+
+    for h[idx] in heights : Rectangle {
+        width: Math.clamp(parent.width / 96.0, 1.5px, 3px);
+        x: (idx + 0.5) * (parent.width / 48.0) - self.width / 2;
+        y: (parent.height - self.height) / 2;
+        height: Math.max(4px, h * 20px);
+        border-radius: 1.5px;
+        background: (idx / 48.0) <= progress ? Theme.accent : Theme.fg-dim;
+    }
+
+    for bm in bookmarks : Rectangle {
+        x: Math.clamp(bm.progress, 0.0, 1.0) * (parent.width - 2px);
+        y: 3px;
+        width: 2px;
+        height: parent.height - 6px;
+        border-radius: 1px;
+        background: Theme.fg-primary.with-alpha(0.75);
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        pointer-event(ev) => {
+            if (ev.kind == PointerEventKind.down || (ev.kind == PointerEventKind.move && self.pressed)) {
+                let p = Math.clamp(self.mouse-x / parent.width, 0.0, 1.0);
+                root.progress = p;
+                root.seek(p);
+            }
+        }
+    }
+}
+
+export component PlayerView inherits Rectangle {
+    in property <image> video-frame;
+    in property <bool> has-frame: false;
+    in property <bool> has-active-media: false;
+    in property <bool> is-playing: false;
+    in property <bool> is-recording: false;
+    in property <bool> is-audio: false;
+    in property <int> wheel-volume-step: 5;
+    in property <string> media-title: "VLC Media Player";
+    in property <string> media-artist: "";
+    in property <string> current-time-str: "00:00:00";
+    in property <string> total-time-str: "00:00:00";
+    in property <int> total-duration-ms: 0;
+    in-out property <float> progress: 0.0;
+    in-out property <float> volume: 0.8;
+    in property <bool> muted: false;
+    in property <float> playback-rate: 1.0;
+    in property <bool> hide-ui: false;
+    in property <bool> is-fullscreen: false;
+    in property <bool> show-top-bar: true;
+    in property <bool> show-bottom-bar: true;
+    in property <bool> repeat-enabled: false;
+    in property <bool> shuffle-enabled: false;
+    in property <int> active-drawer-tab: -1; // -1 = closed, 0=Playback,1=Video,2=Audio,3=Subtitles,4=Queue
+    in property <[ToolbarItemData]> toolbar-items: [];
+    in property <[BookmarkItem]> bookmarks: [];
+    in property <bool> using-native-hwnd: false;
+    in property <string> vlc-status: "";
+    in property <string> resume-time-str: "";
+    in property <bool> show-resume-prompt: false;
+
+    out property <length> video-x: stage-rect.absolute-position.x;
+    out property <length> video-y: stage-rect.absolute-position.y;
+    out property <length> video-w: stage-rect.width;
+    out property <length> video-h: stage-rect.height;
+    out property <bool> seek-hover-active: !hide-ui && show-bottom-bar && total-duration-ms > 0 && (vid-seek.hovering || aud-seek.hovering);
+    out property <length> seek-hover-x: seek-container.absolute-position.x + Math.clamp((is-audio ? aud-seek.hover-progress : vid-seek.hover-progress) * seek-container.width - 37px, 0px, Math.max(0px, seek-container.width - 74px));
+    out property <length> seek-hover-y: seek-container.absolute-position.y - 30px;
+    out property <length> resume-w: resume-row.preferred-width + 24px;
+    out property <length> show-ui-pill-w: show-ui-pill.width;
+
+    callback toggle-play();
+    callback prev-item();
+    callback next-item();
+    callback stop-playback();
+    callback seek-normalized(float);
+    callback skip-seconds(int);
+    callback set-volume(float);
+    callback step-volume(float);
+    callback toggle-mute();
+    callback toggle-drawer-tab(int);
+    callback open-settings();
+    callback open-file-dialog();
+    callback open-folder-dialog();
+    callback open-network-dialog();
+    callback toggle-fullscreen();
+    callback show-context-menu(length, length);
+    callback toolbar-action(string);
+    callback restore-ui();
+    callback focus-stage();
+    callback stage-hover(length, length, length);
+    callback accept-resume();
+    callback dismiss-resume();
+
+    background: is-audio
+        ? (Theme.is-light ? Theme.bg-stage : #070707)
+        : (using-native-hwnd && has-active-media ? #000000 : Theme.bg-stage);
+
+    // Main Video / Music / Empty Stage (floated over in fullscreen so TitleBar & BottomControlBar NEVER resize vout)
+    stage-rect := Rectangle {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: (!is-fullscreen && !hide-ui && show-bottom-bar) ? Math.max(0px, parent.height - 54px) : parent.height;
+        clip: true;
+
+        // Software fallback frame when native HWND isn't attached
+        if !using-native-hwnd && !is-audio && has-frame : Image {
+            width: parent.width;
+            height: parent.height;
+            source: video-frame;
+            image-fit: contain;
+        }
+
+        // Music Mode Stage (matching player_music.png!)
+        if is-audio && has-active-media : Rectangle {
+            width: parent.width;
+            height: parent.height;
+            background: @radial-gradient(circle, Theme.accent-dim 0%, Theme.is-light ? #DCDCDC : #050505 72%);
+
+            VerticalLayout {
+                alignment: center;
+                spacing: 22px;
+
+                // Centered Album Art Card
+                Rectangle {
+                    x: (parent.width - self.width) / 2;
+                    width: 280px;
+                    height: 280px;
+                    border-radius: 16px;
+                    background: Theme.is-light ? Theme.bg-panel : #060606;
+                    border-width: 1px;
+                    border-color: Theme.divider-bright;
+                    drop-shadow-blur: 36px;
+                    drop-shadow-color: Theme.accent.with-alpha(0.22);
+
+                    // Concentric acoustic vinyl/guitar-hole rings inspired by player_music.png
+                    Rectangle {
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        width: 146px;
+                        height: 146px;
+                        border-radius: 73px;
+                        border-width: 1.5px;
+                        border-color: Theme.fg-dim;
+                        background: Theme.is-light ? Theme.bg-elevated : #040404;
+                        drop-shadow-blur: 24px;
+                        drop-shadow-color: Theme.accent.with-alpha(0.25);
+
+                        IconGlyph {
+                            x: (parent.width - self.width) / 2;
+                            y: (parent.height - self.height) / 2;
+                            name: "music";
+                            size: 42px;
+                            color: Theme.accent;
+                        }
+                    }
+                }
+
+                Text {
+                    text: media-artist != "" ? (media-title + " - " + media-artist) : media-title;
+                    font-size: 16px;
+                    font-weight: 400;
+                    color: Theme.is-light ? Theme.fg-primary : #DCDCDC;
+                    horizontal-alignment: center;
+                }
+            }
+        }
+
+        // Stage mouse handler placed BEFORE overlays so empty-stage CTAs and Show UI pill receive clicks
+        stage-ta := TouchArea {
+            pointer-event(ev) => {
+                if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.right) {
+                    root.focus-stage();
+                    root.show-context-menu(self.mouse-x, self.mouse-y);
+                } else if (ev.kind == PointerEventKind.down) {
+                    root.focus-stage();
+                } else if (ev.kind == PointerEventKind.move) {
+                    root.stage-hover(self.mouse-x, self.mouse-y, parent.height);
+                }
+            }
+            scroll-event(ev) => {
+                let step = Math.max(1, root.wheel-volume-step) / 100.0;
+                if (ev.delta-y > 0px) {
+                    root.step-volume(step);
+                } else if (ev.delta-y < 0px) {
+                    root.step-volume(-step);
+                }
+                accept
+            }
+            double-clicked => { root.toggle-fullscreen(); }
+        }
+
+        // Empty / Idle Stage when no media loaded yet (placed AFTER stage-ta so buttons are clickable!)
+        if !has-active-media : Rectangle {
+            x: 0px;
+            y: 0px;
+            width: parent.width;
+            height: parent.height;
+            background: transparent;
+
+            VerticalLayout {
+                alignment: center;
+                spacing: 16px;
+
+                Rectangle {
+                    x: (parent.width - self.width) / 2;
+                    width: 68px;
+                    height: 68px;
+                    border-radius: 16px;
+                    background: Theme.bg-surface;
+                    border-width: 1px;
+                    border-color: Theme.divider;
+                    VlcConeIcon {
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        size: 36px;
+                    }
+                }
+
+                Text {
+                    text: "VLC Media Player";
+                    font-size: 18px;
+                    font-weight: 600;
+                    color: Theme.fg-primary;
+                    horizontal-alignment: center;
+                }
+
+                Text {
+                    text: vlc-status != "" ? vlc-status : Strings.empty-stage-hint;
+                    font-size: 12.5px;
+                    color: Theme.fg-secondary;
+                    horizontal-alignment: center;
+                }
+
+                HorizontalLayout {
+                    alignment: center;
+                    spacing: 10px;
+
+                    Rectangle {
+                        width: 124px;
+                        height: 36px;
+                        border-radius: 8px;
+                        background: Theme.accent;
+                        Text {
+                            width: parent.width;
+                            height: parent.height;
+                            text: Strings.open-files;
+                            font-size: 12.5px;
+                            font-weight: 600;
+                            color: Theme.accent-fg;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.open-file-dialog(); }
+                        }
+                    }
+
+                    Rectangle {
+                        width: 124px;
+                        height: 36px;
+                        border-radius: 8px;
+                        background: Theme.bg-surface;
+                        border-width: 1px;
+                        border-color: Theme.divider-bright;
+                        Text {
+                            width: parent.width;
+                            height: parent.height;
+                            text: Strings.open-folder;
+                            font-size: 12.5px;
+                            color: Theme.fg-primary;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.open-folder-dialog(); }
+                        }
+                    }
+
+                    Rectangle {
+                        width: 148px;
+                        height: 36px;
+                        border-radius: 8px;
+                        background: Theme.bg-surface;
+                        border-width: 1px;
+                        border-color: Theme.divider-bright;
+                        Text {
+                            width: parent.width;
+                            height: parent.height;
+                            text: Strings.network-stream-short;
+                            font-size: 12.5px;
+                            color: Theme.fg-primary;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.open-network-dialog(); }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Centered Resume Playback Pill near top of stage (shifted cleanly below floating TitleBar in fullscreen)
+        resume-pill := Rectangle {
+            visible: show-resume-prompt && !hide-ui;
+            x: (parent.width - self.width) / 2;
+            y: (is-fullscreen && show-top-bar) ? 50px : 16px;
+            width: resume-row.preferred-width + 24px;
+            height: 38px;
+            border-radius: 9px;
+            background: Theme.bg-surface;
+            border-width: 1px;
+            border-color: Theme.divider-bright;
+            drop-shadow-blur: 18px;
+            drop-shadow-color: #00000090;
+
+            resume-row := HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 8px;
+                spacing: 10px;
+                Text {
+                    text: Strings.resume-from-prefix + resume-time-str + "?";
+                    font-size: 12px;
+                    color: Theme.fg-primary;
+                    vertical-alignment: center;
+                }
+                Rectangle {
+                    y: 6px;
+                    width: cont-lbl.preferred-width + 22px;
+                    height: 26px;
+                    border-radius: 5px;
+                    background: Theme.accent;
+                    cont-lbl := Text {
+                        width: parent.width;
+                        height: parent.height;
+                        text: Strings.btn-continue;
+                        font-size: 11.5px;
+                        font-weight: 600;
+                        color: Theme.accent-fg;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.accept-resume(); }
+                    }
+                }
+                IconBtn {
+                    y: 4px;
+                    icon: "close";
+                    icon-size: 12px;
+                    clicked => { root.dismiss-resume(); }
+                }
+            }
+        }
+
+        // Minimal restore pill when UI is hidden (Ctrl+\) — placed after stage-ta & punched in Win32 region
+        show-ui-pill := Rectangle {
+            visible: hide-ui;
+            x: parent.width - self.width - 16px;
+            y: 16px;
+            width: Math.max(120px, show-ui-txt.preferred-width + 20px);
+            height: 30px;
+            border-radius: 6px;
+            background: #0E0E0ECC;
+            border-width: 1px;
+            border-color: Theme.divider-bright;
+            show-ui-txt := Text {
+                width: parent.width;
+                height: parent.height;
+                text: Strings.show-ui-pill;
+                font-size: 11px;
+                color: #EAEAEA;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+            TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.restore-ui(); }
+            }
+        }
+    }
+
+    // Bottom Control Bar (floats over bottom edge in fullscreen so video HWND never resizes on hover)
+    Rectangle {
+        visible: !hide-ui && show-bottom-bar;
+        x: 0px;
+        y: parent.height - 54px;
+        width: parent.width;
+        height: 54px;
+        background: Theme.bg-surface;
+
+        TouchArea {}
+
+        Rectangle {
+            y: 0px;
+            width: parent.width;
+            height: 1px;
+            background: Theme.divider;
+        }
+
+        HorizontalLayout {
+            x: 0px;
+            y: 0px;
+            width: parent.width;
+            height: parent.height;
+            property <bool> show-wedge: root.width >= 628px;
+            property <bool> show-times: root.width >= 490px;
+            property <length> bar-reserved: show-wedge ? 628px : (show-times ? 500px : 365px);
+            property <int> max-custom-btns: Math.max(0, Math.floor((root.width - bar-reserved) / 34px));
+            padding-left: root.width < 560px ? 8px : 14px;
+            padding-right: root.width < 560px ? 8px : 14px;
+            spacing: root.width < 560px ? 6px : 10px;
+
+            // Left transport cluster
+            HorizontalLayout {
+                horizontal-stretch: 0;
+                spacing: root.width < 560px ? 3px : 5px;
+                alignment: start;
+
+                IconBtn {
+                    y: 12px;
+                    icon: "prev";
+                    icon-size: 14px;
+                    filled: true;
+                    clicked => { root.prev-item(); }
+                }
+
+                // Signature rounded orange Play/Pause button
+                Rectangle {
+                    y: 12px;
+                    width: 34px;
+                    height: 30px;
+                    border-radius: 6px;
+                    background: play-ta.pressed ? Theme.accent.darker(0.15) : (play-ta.has-hover ? Theme.accent.brighter(0.1) : Theme.accent);
+
+                    IconGlyph {
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        name: is-playing ? "pause" : "play";
+                        size: 14px;
+                        color: Theme.accent-fg;
+                        filled: true;
+                    }
+
+                    play-ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.toggle-play(); }
+                    }
+                }
+
+                IconBtn {
+                    y: 12px;
+                    icon: "next";
+                    icon-size: 14px;
+                    filled: true;
+                    clicked => { root.next-item(); }
+                }
+
+                // Dynamic custom toolbar buttons enabled via Customize Player (trimmed gracefully by available width)
+                HorizontalLayout {
+                    horizontal-stretch: 0;
+                    spacing: 0px;
+                    for item in toolbar-items : Rectangle {
+                        property <bool> show-item: item.enabled && item.slot >= 0 && item.slot < max-custom-btns;
+                        visible: show-item;
+                        width: show-item ? 34px : 0px;
+                        height: 54px;
+                        if show-item : IconBtn {
+                            x: 4px;
+                            y: 12px;
+                            icon:
+                                item.id == "backward-10" ? "back-10" :
+                                item.id == "forward-10" ? "fwd-10" :
+                                item.id == "backward-15" ? "back-15" :
+                                item.id == "forward-15" ? "fwd-15" :
+                                item.id == "stop" ? "stop" :
+                                item.id == "snapshot" ? "snapshot" :
+                                item.id == "pip" ? "pip" :
+                                item.id == "playback-speed" ? "speed" :
+                                item.id == "repeat" ? "repeat" :
+                                item.id == "shuffle" ? "shuffle" :
+                                item.id == "record" ? "record" :
+                                item.id == "hdr" ? "hdr" :
+                                item.id == "zoom" ? "zoom" :
+                                item.id == "chapters" ? "chapters" :
+                                item.id == "bookmark" ? "bookmark" : "sliders";
+                            icon-size: 14px;
+                            active: (item.id == "record" && root.is-recording) || (item.id == "repeat" && root.repeat-enabled) || (item.id == "shuffle" && root.shuffle-enabled);
+                            active-color: item.id == "record" ? #E53935 : Theme.accent;
+                            clicked => { root.toolbar-action(item.id); }
+                        }
+                    }
+                }
+            }
+
+            // Current timestamp
+            if show-times : Text {
+                text: current-time-str;
+                font-size: 12px;
+                color: Theme.fg-secondary;
+                vertical-alignment: center;
+            }
+
+            // Video pill seekbar vs Music waveform scrubber
+            seek-container := Rectangle {
+                horizontal-stretch: 1;
+                min-width: 48px;
+                height: 54px;
+
+                vid-seek := VideoSeekBar {
+                    visible: !is-audio;
+                    y: 13px;
+                    width: parent.width;
+                    total-duration-ms: root.total-duration-ms;
+                    bookmarks: root.bookmarks;
+                    progress <=> root.progress;
+                    seek(p) => { root.seek-normalized(p); }
+                }
+
+                aud-seek := WaveformSeekBar {
+                    visible: is-audio;
+                    y: 13px;
+                    width: parent.width;
+                    bookmarks: root.bookmarks;
+                    progress <=> root.progress;
+                    seek(p) => { root.seek-normalized(p); }
+                }
+
+                // Hover timestamp preview pill above seekbar (matches Juxtopposed video 3:28)
+                if total-duration-ms > 0 && (vid-seek.hovering || aud-seek.hovering) : Rectangle {
+                    property <float> hp: is-audio ? aud-seek.hover-progress : vid-seek.hover-progress;
+                    property <int> sec: Math.round(hp * total-duration-ms / 1000.0);
+                    property <int> hh: Math.floor(sec / 3600);
+                    property <int> mm: Math.floor((sec - hh * 3600) / 60);
+                    property <int> ss: sec - hh * 3600 - mm * 60;
+                    x: Math.clamp(hp * parent.width - self.width / 2, 0px, Math.max(0px, parent.width - self.width));
+                    y: -30px;
+                    width: 74px;
+                    height: 26px;
+                    border-radius: 5px;
+                    background: #0E0E0EE8;
+                    border-width: 1px;
+                    border-color: Theme.divider-bright;
+                    Text {
+                        width: parent.width;
+                        height: parent.height;
+                        text: (hh < 10 ? "0" + hh : "" + hh) + ":" + (mm < 10 ? "0" + mm : "" + mm) + ":" + (ss < 10 ? "0" + ss : "" + ss);
+                        font-size: 11px;
+                        font-weight: 600;
+                        color: #FFFFFF;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+
+            // Total timestamp
+            if show-times : Text {
+                text: total-time-str;
+                font-size: 12px;
+                color: Theme.fg-secondary;
+                vertical-alignment: center;
+            }
+
+            // Right cluster: Volume + Wedge + EQ/Audio + Subtitles + Settings + Queue
+            HorizontalLayout {
+                horizontal-stretch: 0;
+                spacing: root.width < 560px ? 2px : 6px;
+                alignment: end;
+
+                IconBtn {
+                    y: 12px;
+                    icon: muted || volume < 0.01 ? "volume-mute" : "volume";
+                    icon-size: 15px;
+                    clicked => { root.toggle-mute(); }
+                }
+
+                if show-wedge : Rectangle {
+                    width: 68px;
+                    height: 54px;
+                    WedgeVolumeSlider {
+                        y: 18px;
+                        volume <=> root.volume;
+                        muted: root.muted;
+                        changed(v) => { root.set-volume(v); }
+                    }
+                }
+
+                Rectangle {
+                    y: 16px;
+                    width: 1px;
+                    height: 22px;
+                    background: Theme.divider;
+                }
+
+                IconBtn {
+                    y: 12px;
+                    icon: "eq";
+                    icon-size: 15px;
+                    active: active-drawer-tab == 2;
+                    clicked => { root.toggle-drawer-tab(2); }
+                }
+
+                IconBtn {
+                    y: 12px;
+                    icon: "subtitles";
+                    icon-size: 15px;
+                    active: active-drawer-tab == 3;
+                    clicked => { root.toggle-drawer-tab(3); }
+                }
+
+                IconBtn {
+                    y: 12px;
+                    icon: "settings";
+                    icon-size: 15px;
+                    clicked => { root.open-settings(); }
+                }
+
+                IconBtn {
+                    y: 12px;
+                    icon: "queue";
+                    icon-size: 15px;
+                    active: active-drawer-tab == 4;
+                    clicked => { root.toggle-drawer-tab(4); }
+                }
+            }
+        }
+    }
+}
