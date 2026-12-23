@@ -58,6 +58,9 @@ export component AppWindow inherits Window {
     in-out property <bool> text-input-focused: false;
     in-out property <bool> fs-hover-top: false;
     in-out property <bool> fs-hover-bottom: false;
+    in property <length> top-bar-h: 38px;
+    in property <length> bottom-bar-h: 54px;
+    in property <length> hairline-h: 1px;
 
     // Overlays / Modals
     in-out property <bool> show-top-menu: false;
@@ -283,6 +286,7 @@ export component AppWindow inherits Window {
     pure callback is-nonblank-text(string) -> bool;
     pure callback shortcut-matches(string, string, string, string) -> bool;
     pure callback any-shortcut-matches(int, string) -> bool;
+    callback set-fullscreen(bool);
 
     public function focus-main() {
         root.text-input-focused = false;
@@ -369,9 +373,7 @@ export component AppWindow inherits Window {
                     return accept;
                 }
                 if (root.full-screen) {
-                    root.full-screen = false;
-                    root.fs-hover-top = false;
-                    root.fs-hover-bottom = false;
+                    root.set-fullscreen(false);
                     return accept;
                 }
                 if (root.text-input-focused) {
@@ -397,8 +399,10 @@ export component AppWindow inherits Window {
                 if (ev.text == "q" || ev.text == "Q") { root.request-quit(); return accept; }
                 if (ev.text == "b" || ev.text == "B") { root.add-bookmark(); return accept; }
                 if (ev.text == "\\" || ev.text == "|") {
-                    root.hide-ui = !root.hide-ui;
-                    root.show-osd(root.hide-ui ? "Ctrl + \\  •  UI Hidden" : "Ctrl + \\  •  UI Shown");
+                    if (!ev.repeat) {
+                        root.hide-ui = !root.hide-ui;
+                        root.show-osd(root.hide-ui ? "Ctrl + \\  •  UI Hidden" : "Ctrl + \\  •  UI Shown");
+                    }
                     return accept;
                 }
             }
@@ -408,7 +412,9 @@ export component AppWindow inherits Window {
             }
 
             if (ev.text == Key.Space || ev.text == " ") {
-                root.toggle-play();
+                if (!ev.repeat) {
+                    root.toggle-play();
+                }
                 return accept;
             } else if (ev.text == Key.LeftArrow) {
                 root.skip-seconds(-root.skip-interval-sec);
@@ -425,13 +431,16 @@ export component AppWindow inherits Window {
                 root.step-volume(-(Math.max(1, root.wheel-volume-step) / 100.0));
                 return accept;
             } else if (ev.text == "f" || ev.text == "F") {
-                root.full-screen = !root.full-screen;
-                root.fs-hover-top = false;
-                root.fs-hover-bottom = false;
-                root.show-osd(root.full-screen ? "F  •  Fullscreen" : "F  •  Windowed");
+                if (!ev.repeat) {
+                    let next = !root.full-screen;
+                    root.set-fullscreen(next);
+                    root.show-osd(next ? "F  •  Fullscreen" : "F  •  Windowed");
+                }
                 return accept;
             } else if (ev.text == "m" || ev.text == "M") {
-                root.toggle-mute();
+                if (!ev.repeat) {
+                    root.toggle-mute();
+                }
                 return accept;
             } else if (ev.text == "s" || ev.text == "S") {
                 root.stop-playback();
@@ -446,8 +455,10 @@ export component AppWindow inherits Window {
                 root.show-osd("P  •  Previous Track");
                 return accept;
             } else if (ev.text == "i" || ev.text == "I") {
-                root.hide-ui = !root.hide-ui;
-                root.show-osd(root.hide-ui ? "I  •  UI Hidden" : "I  •  UI Shown");
+                if (!ev.repeat) {
+                    root.hide-ui = !root.hide-ui;
+                    root.show-osd(root.hide-ui ? "I  •  UI Hidden" : "I  •  UI Shown");
+                }
                 return accept;
             } else if (ev.text == "[") {
                 root.step-rate(-0.25);
@@ -463,7 +474,7 @@ export component AppWindow inherits Window {
         // In fullscreen Player, TitleBar floats over top (y=0) so video stage stays full 0..H and never resizes on hover.
         Rectangle {
             x: 0px;
-            y: (!root.fs-overlay-bars && root.show-top-bar) ? 38px : 0px;
+            y: (!root.fs-overlay-bars && root.show-top-bar) ? root.top-bar-h : 0px;
             width: parent.width;
             height: parent.height - self.y;
 
@@ -483,7 +494,7 @@ export component AppWindow inherits Window {
 
                     side-bar := SideBar {
                         x: 0px;
-                        y: (root.fs-overlay-bars && root.show-top-bar) ? 38px : 0px;
+                        y: (root.fs-overlay-bars && root.show-top-bar) ? root.top-bar-h : 0px;
                         width: parent.width;
                         height: parent.height - self.y;
                         active-section <=> root.active-section;
@@ -573,6 +584,9 @@ export component AppWindow inherits Window {
                         is-fullscreen: root.full-screen;
                         show-top-bar: root.show-top-bar;
                         show-bottom-bar: root.show-bottom-bar;
+                        top-bar-h: root.top-bar-h;
+                        bottom-bar-h: root.bottom-bar-h;
+                        hairline-h: root.hairline-h;
                         repeat-enabled: root.repeat-enabled;
                         shuffle-enabled: root.shuffle-enabled;
                         active-drawer-tab: root.active-drawer-tab;
@@ -607,17 +621,15 @@ export component AppWindow inherits Window {
                         open-folder-dialog => { root.open-folder(); }
                         open-network-dialog => { root.modal-return-modal = -1; root.active-modal = 2; }
                         toggle-fullscreen => {
-                            root.full-screen = !root.full-screen;
-                            root.fs-hover-top = false;
-                            root.fs-hover-bottom = false;
+                            root.set-fullscreen(!root.full-screen);
                             root.focus-main();
                         }
                         show-context-menu(mx, my) => {
                             root.show-top-menu = false;
                             let left-off = side-bar-wrap.width;
-                            let top-off = (!root.fs-overlay-bars && root.show-top-bar) ? 38px : 0px;
-                            let min-y = root.show-top-bar ? 44px : 12px;
-                            let menu-h = Math.min(564px, root.height - (root.show-top-bar ? 56px : 24px));
+                            let top-off = (!root.fs-overlay-bars && root.show-top-bar) ? root.top-bar-h : 0px;
+                            let min-y = root.show-top-bar ? (root.top-bar-h + 6px) : 12px;
+                            let menu-h = Math.min(564px, root.height - (root.show-top-bar ? (root.top-bar-h + 18px) : 24px));
                             root.context-menu-x = Math.max(12px, Math.min(mx + left-off, root.width - 268px));
                             root.context-menu-y = Math.max(min-y, Math.min(my + top-off, root.height - menu-h - 12px));
                             root.show-context-menu = true;
@@ -724,7 +736,7 @@ export component AppWindow inherits Window {
 
                     EffectsDrawer {
                         x: 0px;
-                        y: (root.fs-overlay-bars && root.show-top-bar) ? 38px : 0px;
+                        y: (root.fs-overlay-bars && root.show-top-bar) ? root.top-bar-h : 0px;
                         width: parent.width;
                         height: parent.height - self.y;
                         active-tab <=> root.active-drawer-tab;
@@ -790,7 +802,8 @@ export component AppWindow inherits Window {
             x: 0px;
             y: 0px;
             width: parent.width;
-            height: 38px;
+            height: root.top-bar-h;
+            hairline-h: root.hairline-h;
             media-title: root.media-title;
             active-folder: root.media-folder;
             sidebar-open: (root.full-screen && root.in-player) ? (root.sidebar-open && root.compact-drawer-section > 0) : root.sidebar-open;
@@ -824,17 +837,13 @@ export component AppWindow inherits Window {
             minimize-window => { root.minimized = true; }
             maximize-window => {
                 if (root.full-screen) {
-                    root.full-screen = false;
-                    root.fs-hover-top = false;
-                    root.fs-hover-bottom = false;
+                    root.set-fullscreen(false);
                 } else {
                     root.maximized = !root.maximized;
                 }
             }
             toggle-fullscreen => {
-                root.full-screen = !root.full-screen;
-                root.fs-hover-top = false;
-                root.fs-hover-bottom = false;
+                root.set-fullscreen(!root.full-screen);
             }
             close-window => { root.request-quit(); }
         }
@@ -887,7 +896,7 @@ export component AppWindow inherits Window {
         if root.show-context-menu : RightClickContextMenu {
             x: root.context-menu-x;
             y: root.context-menu-y;
-            max-h: Math.min(564px, root.height - (root.show-top-bar ? 56px : 24px));
+            max-h: Math.min(564px, root.height - (root.show-top-bar ? (root.top-bar-h + 18px) : 24px));
             is-playing: root.is-playing;
             is-recording: root.is-recording;
             hide-ui: root.hide-ui;

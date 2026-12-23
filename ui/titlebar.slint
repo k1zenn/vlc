@@ -9,6 +9,7 @@ export component TitleBar inherits Rectangle {
     in property <bool> in-player: false;
     in property <bool> is-maximized: false;
     in property <bool> is-fullscreen: false;
+    in property <length> hairline-h: 1px;
     out property <bool> top-bar-hovered: (is-fullscreen && bg-ta.has-hover) || menu-ta.has-hover || sidebar-ta.has-hover || (in-player && active-folder != "" && folder-ta.has-hover) || min-ta.has-hover || max-ta.has-hover || fs-ta.has-hover || close-ta.has-hover;
 
     callback toggle-menu();
@@ -24,9 +25,9 @@ export component TitleBar inherits Rectangle {
 
     // Bottom 1px hairline
     Rectangle {
-        y: parent.height - 1px;
+        y: parent.height - self.height;
         width: parent.width;
-        height: 1px;
+        height: root.hairline-h;
         background: Theme.divider;
     }
 
@@ -58,7 +59,7 @@ export component TitleBar inherits Rectangle {
 
             Rectangle {
                 width: 28px;
-                height: 38px;
+                height: parent.height;
                 VlcConeIcon {
                     x: (parent.width - self.width) / 2;
                     y: (parent.height - self.height) / 2;
@@ -68,7 +69,7 @@ export component TitleBar inherits Rectangle {
 
             Rectangle {
                 width: 30px;
-                height: 38px;
+                height: parent.height;
                 menu-ta := TouchArea {
                     width: parent.width;
                     height: parent.height;
@@ -76,7 +77,7 @@ export component TitleBar inherits Rectangle {
                     clicked => { root.toggle-menu(); }
                 }
                 Rectangle {
-                    y: 4px;
+                    y: (parent.height - self.height) / 2;
                     width: 30px;
                     height: 30px;
                     border-radius: 6px;
@@ -93,7 +94,7 @@ export component TitleBar inherits Rectangle {
 
             Rectangle {
                 width: 30px;
-                height: 38px;
+                height: parent.height;
                 sidebar-ta := TouchArea {
                     width: parent.width;
                     height: parent.height;
@@ -101,7 +102,7 @@ export component TitleBar inherits Rectangle {
                     clicked => { root.toggle-sidebar(); }
                 }
                 Rectangle {
-                    y: 4px;
+                    y: (parent.height - self.height) / 2;
                     width: 30px;
                     height: 30px;
                     border-radius: 6px;
@@ -118,14 +119,14 @@ export component TitleBar inherits Rectangle {
 
             Rectangle {
                 visible: in-player && active-folder != "";
-                height: 38px;
+                height: parent.height;
                 width: self.visible ? Math.min(folder-pill-text.preferred-width + 52px, Math.max(110px, Math.min(220px, root.width * 0.2))) : 0px;
                 clip: true;
 
                 folder-ta := TouchArea {
                     x: 4px;
                     y: 0px;
-                    width: parent.width - 4px;
+                    width: Math.max(0px, parent.width - 4px);
                     height: parent.height;
                     enabled: in-player && active-folder != "";
                     mouse-cursor: pointer;
@@ -134,7 +135,7 @@ export component TitleBar inherits Rectangle {
 
                 Rectangle {
                     x: 0px;
-                    y: 10px;
+                    y: (parent.height - self.height) / 2;
                     width: 1px;
                     height: 18px;
                     background: Theme.divider;
@@ -142,7 +143,7 @@ export component TitleBar inherits Rectangle {
 
                 Rectangle {
                     x: 6px;
-                    y: 6px;
+                    y: (parent.height - self.height) / 2;
                     width: parent.width - 8px;
                     height: 26px;
                     border-radius: 5px;
@@ -187,7 +188,7 @@ export component TitleBar inherits Rectangle {
         // Centered Media Title (inside draggable WindowMoveArea when windowed)
         Rectangle {
             horizontal-stretch: 1;
-            height: 38px;
+            height: parent.height;
 
             Text {
                 width: parent.width;
@@ -217,7 +218,7 @@ export component TitleBar inherits Rectangle {
 
             Rectangle {
                 width: 34px;
-                height: 38px;
+                height: parent.height;
                 min-ta := TouchArea {
                     width: parent.width;
                     height: parent.height;
@@ -226,7 +227,7 @@ export component TitleBar inherits Rectangle {
                 }
                 Rectangle {
                     x: 2px;
-                    y: 4px;
+                    y: (parent.height - self.height) / 2;
                     width: 30px;
                     height: 30px;
                     border-radius: 6px;
@@ -243,7 +244,7 @@ export component TitleBar inherits Rectangle {
 
             Rectangle {
                 width: 34px;
-                height: 38px;
+                height: parent.height;
                 max-ta := TouchArea {
                     width: parent.width;
                     height: parent.height;
@@ -252,7 +253,7 @@ export component TitleBar inherits Rectangle {
                 }
                 Rectangle {
                     x: 2px;
-                    y: 4px;
+                    y: (parent.height - self.height) / 2;
                     width: 30px;
                     height: 30px;
                     border-radius: 6px;
@@ -269,7 +270,7 @@ export component TitleBar inherits Rectangle {
 
             Rectangle {
                 width: 34px;
-                height: 38px;
+                height: parent.height;
                 fs-ta := TouchArea {
                     width: parent.width;
                     height: parent.height;
@@ -278,7 +279,7 @@ export component TitleBar inherits Rectangle {
                 }
                 Rectangle {
                     x: 2px;
-                    y: 4px;
+                    y: (parent.height - self.height) / 2;
                     width: 30px;
                     height: 30px;
                     border-radius: 6px;
@@ -295,7 +296,7 @@ export component TitleBar inherits Rectangle {
 
             Rectangle {
                 width: 34px;
-                height: 38px;
+                height: parent.height;
                 close-ta := TouchArea {
                     width: parent.width;
                     height: parent.height;
@@ -304,7 +305,7 @@ export component TitleBar inherits Rectangle {
                 }
                 Rectangle {
                     x: 2px;
-                    y: 4px;
+                    y: (parent.height - self.height) / 2;
                     width: 30px;
                     height: 30px;
                     border-radius: 6px;

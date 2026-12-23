@@ -135,6 +135,9 @@ export component PlayerView inherits Rectangle {
     in property <bool> is-fullscreen: false;
     in property <bool> show-top-bar: true;
     in property <bool> show-bottom-bar: true;
+    in property <length> top-bar-h: 38px;
+    in property <length> bottom-bar-h: 54px;
+    in property <length> hairline-h: 1px;
     in property <bool> repeat-enabled: false;
     in property <bool> shuffle-enabled: false;
     in property <int> active-drawer-tab: -1; // -1 = closed, 0=Playback,1=Video,2=Audio,3=Subtitles,4=Queue
@@ -187,7 +190,7 @@ export component PlayerView inherits Rectangle {
         x: 0px;
         y: 0px;
         width: parent.width;
-        height: (!is-fullscreen && !hide-ui && show-bottom-bar) ? Math.max(0px, parent.height - 54px) : parent.height;
+        height: (!is-fullscreen && !hide-ui && show-bottom-bar) ? Math.max(0px, parent.height - root.bottom-bar-h) : parent.height;
         clip: true;
 
         // Software fallback frame when native HWND isn't attached
@@ -395,7 +398,7 @@ export component PlayerView inherits Rectangle {
         resume-pill := Rectangle {
             visible: show-resume-prompt && !hide-ui;
             x: (parent.width - self.width) / 2;
-            y: (is-fullscreen && show-top-bar) ? 50px : 16px;
+            y: (is-fullscreen && show-top-bar) ? (root.top-bar-h + 12px) : 16px;
             width: resume-row.preferred-width + 24px;
             height: 38px;
             border-radius: 9px;
@@ -476,9 +479,9 @@ export component PlayerView inherits Rectangle {
     Rectangle {
         visible: !hide-ui && show-bottom-bar;
         x: 0px;
-        y: parent.height - 54px;
+        y: parent.height - root.bottom-bar-h;
         width: parent.width;
-        height: 54px;
+        height: root.bottom-bar-h;
         background: Theme.bg-surface;
 
         TouchArea {}
@@ -486,7 +489,7 @@ export component PlayerView inherits Rectangle {
         Rectangle {
             y: 0px;
             width: parent.width;
-            height: 1px;
+            height: root.hairline-h;
             background: Theme.divider;
         }
 
@@ -510,7 +513,7 @@ export component PlayerView inherits Rectangle {
                 alignment: start;
 
                 IconBtn {
-                    y: 12px;
+                    y: (parent.height - self.height) / 2;
                     icon: "prev";
                     icon-size: 14px;
                     filled: true;
@@ -519,7 +522,7 @@ export component PlayerView inherits Rectangle {
 
                 // Signature rounded orange Play/Pause button
                 Rectangle {
-                    y: 12px;
+                    y: (parent.height - self.height) / 2;
                     width: 34px;
                     height: 30px;
                     border-radius: 6px;
@@ -541,7 +544,7 @@ export component PlayerView inherits Rectangle {
                 }
 
                 IconBtn {
-                    y: 12px;
+                    y: (parent.height - self.height) / 2;
                     icon: "next";
                     icon-size: 14px;
                     filled: true;
@@ -556,10 +559,10 @@ export component PlayerView inherits Rectangle {
                         property <bool> show-item: item.enabled && item.slot >= 0 && item.slot < max-custom-btns;
                         visible: show-item;
                         width: show-item ? 34px : 0px;
-                        height: 54px;
+                        height: parent.height;
                         if show-item : IconBtn {
                             x: 4px;
-                            y: 12px;
+                            y: (parent.height - self.height) / 2;
                             icon:
                                 item.id == "backward-10" ? "back-10" :
                                 item.id == "forward-10" ? "fwd-10" :
@@ -597,11 +600,11 @@ export component PlayerView inherits Rectangle {
             seek-container := Rectangle {
                 horizontal-stretch: 1;
                 min-width: 48px;
-                height: 54px;
+                height: parent.height;
 
                 vid-seek := VideoSeekBar {
                     visible: !is-audio;
-                    y: 13px;
+                    y: (parent.height - self.height) / 2;
                     width: parent.width;
                     total-duration-ms: root.total-duration-ms;
                     bookmarks: root.bookmarks;
@@ -611,7 +614,7 @@ export component PlayerView inherits Rectangle {
 
                 aud-seek := WaveformSeekBar {
                     visible: is-audio;
-                    y: 13px;
+                    y: (parent.height - self.height) / 2;
                     width: parent.width;
                     bookmarks: root.bookmarks;
                     progress <=> root.progress;
@@ -661,7 +664,7 @@ export component PlayerView inherits Rectangle {
                 alignment: end;
 
                 IconBtn {
-                    y: 12px;
+                    y: (parent.height - self.height) / 2;
                     icon: muted || volume < 0.01 ? "volume-mute" : "volume";
                     icon-size: 15px;
                     clicked => { root.toggle-mute(); }
@@ -669,9 +672,9 @@ export component PlayerView inherits Rectangle {
 
                 if show-wedge : Rectangle {
                     width: 68px;
-                    height: 54px;
+                    height: parent.height;
                     WedgeVolumeSlider {
-                        y: 18px;
+                        y: (parent.height - self.height) / 2;
                         volume <=> root.volume;
                         muted: root.muted;
                         changed(v) => { root.set-volume(v); }
@@ -679,14 +682,14 @@ export component PlayerView inherits Rectangle {
                 }
 
                 Rectangle {
-                    y: 16px;
+                    y: (parent.height - self.height) / 2;
                     width: 1px;
                     height: 22px;
                     background: Theme.divider;
                 }
 
                 IconBtn {
-                    y: 12px;
+                    y: (parent.height - self.height) / 2;
                     icon: "eq";
                     icon-size: 15px;
                     active: active-drawer-tab == 2;
@@ -694,7 +697,7 @@ export component PlayerView inherits Rectangle {
                 }
 
                 IconBtn {
-                    y: 12px;
+                    y: (parent.height - self.height) / 2;
                     icon: "subtitles";
                     icon-size: 15px;
                     active: active-drawer-tab == 3;
@@ -702,14 +705,14 @@ export component PlayerView inherits Rectangle {
                 }
 
                 IconBtn {
-                    y: 12px;
+                    y: (parent.height - self.height) / 2;
                     icon: "settings";
                     icon-size: 15px;
                     clicked => { root.open-settings(); }
                 }
 
                 IconBtn {
-                    y: 12px;
+                    y: (parent.height - self.height) / 2;
                     icon: "queue";
                     icon-size: 15px;
                     active: active-drawer-tab == 4;

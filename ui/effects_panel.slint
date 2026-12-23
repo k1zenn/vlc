@@ -171,13 +171,14 @@ export component EffectsDrawer inherits Rectangle {
                     spacing: 14px;
                     Text { text: Strings.speed-title; font-size: 13px; font-weight: 600; color: Theme.fg-primary; }
                     HorizontalLayout {
-                        spacing: 6px;
+                        spacing: 4px;
                         for sp in [
                             { lbl: "0.5x", val: 0.5 },
                             { lbl: "0.75x", val: 0.75 },
                             { lbl: "1.0x", val: 1.0 },
                             { lbl: "1.25x", val: 1.25 },
                             { lbl: "1.5x", val: 1.5 },
+                            { lbl: "1.75x", val: 1.75 },
                             { lbl: "2.0x", val: 2.0 },
                         ] : Rectangle {
                             horizontal-stretch: 1;
@@ -190,7 +191,7 @@ export component EffectsDrawer inherits Rectangle {
                                 width: parent.width;
                                 height: parent.height;
                                 text: sp.lbl;
-                                font-size: 11px;
+                                font-size: root.width < 300px ? 10px : 11px;
                                 color: Math.abs(playback-rate - sp.val) < 0.05 ? Theme.fg-primary : Theme.fg-secondary;
                                 horizontal-alignment: center;
                                 vertical-alignment: center;

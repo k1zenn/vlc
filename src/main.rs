@@ -16,11 +16,16 @@ use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering as AtomicOrdering};
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering as AtomicOrdering};
 use std::time::{Duration, Instant};
 
 static SYNC_PENDING: AtomicBool = AtomicBool::new(false);
+static CUTOUT_REDRAW_QUEUED: AtomicBool = AtomicBool::new(false);
+static EXIT_FS_REAPPLY_PENDING: AtomicBool = AtomicBool::new(false);
 static HAS_RENDERING_NOTIFIER: AtomicBool = AtomicBool::new(false);
+static LAST_BAR_SCALE_BITS: AtomicU32 = AtomicU32::new(0);
+static DEFERRED_SNAPSHOT: Mutex<Option<win32_frame::VideoGeomSnapshot>> = Mutex::new(None);
 
 #[cfg(target_os = "windows")]
 use winit::platform::modifier_supplement::KeyEventExtModifierSupplement;
@@ -57,7 +62,7 @@ const LANGUAGES: &[&str] = &["English", "Español", "Français", "Deutsch"];
 const LOG_LEVELS: &[&str] = &["Errors only", "Info", "Debug"];
 const WHEEL_STEPS: &[i32] = &[2, 5, 10];
 const SKIP_INTERVALS: &[i32] = &[5, 10, 15, 30];
-const DEFAULT_RATES: &[f32] = &[0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
+const DEFAULT_RATES: &[f32] = &[0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
 const CROP_MODES: &[&str] = &["Default", "16:9", "21:9", "4:3"];
 const ASPECT_MODES: &[&str] = &["Default", "16:9", "16:10", "4:3"];
 const NET_CACHE_MS: &[u32] = &[150, 300, 1000, 2000, 5000];
@@ -1053,6 +1058,40 @@ fn map_shortcut(
     None
 }
 
+fn shortcut_ignores_repeat(act: ShortcutAction) -> bool {
+    matches!(
+        act,
+        ShortcutAction::ToggleFullscreen
+            | ShortcutAction::TogglePlay
+            | ShortcutAction::ToggleMute
+            | ShortcutAction::ToggleHideUiCtrl
+            | ShortcutAction::ToggleHideUiKey
+    )
+}
+
+fn apply_fullscreen_state(ui: &AppWindow, next: bool) {
+    if ui.window().is_fullscreen() == next {
+        win32_frame::set_fullscreen_hint(next);
+        return;
+    }
+    win32_frame::set_fullscreen_hint(next);
+    ui.set_fs_hover_top(false);
+    ui.set_fs_hover_bottom(false);
+    ui.window().set_fullscreen(next);
+    if !next {
+        win32_frame::reapply_window_frame_after_exit_fullscreen();
+        if !EXIT_FS_REAPPLY_PENDING.swap(true, AtomicOrdering::AcqRel)
+            && slint::invoke_from_event_loop(|| {
+                EXIT_FS_REAPPLY_PENDING.store(false, AtomicOrdering::Release);
+                win32_frame::reapply_window_frame_after_exit_fullscreen();
+            })
+            .is_err()
+        {
+            EXIT_FS_REAPPLY_PENDING.store(false, AtomicOrdering::Release);
+        }
+    }
+}
+
 fn dispatch_shortcut(ui: &AppWindow, act: ShortcutAction) {
     match act {
         ShortcutAction::Escape => {
@@ -1083,9 +1122,7 @@ fn dispatch_shortcut(ui: &AppWindow, act: ShortcutAction) {
             } else if ui.get_hide_ui() {
                 ui.set_hide_ui(false);
             } else if ui.window().is_fullscreen() {
-                ui.set_fs_hover_top(false);
-                ui.set_fs_hover_bottom(false);
-                ui.window().set_fullscreen(false);
+                apply_fullscreen_state(ui, false);
             } else if ui.get_text_input_focused() {
                 ui.invoke_focus_main();
             }
@@ -1133,9 +1170,7 @@ fn dispatch_shortcut(ui: &AppWindow, act: ShortcutAction) {
         }
         ShortcutAction::ToggleFullscreen => {
             let next = !ui.window().is_fullscreen();
-            ui.set_fs_hover_top(false);
-            ui.set_fs_hover_bottom(false);
-            ui.window().set_fullscreen(next);
+            apply_fullscreen_state(ui, next);
             ui.invoke_show_osd(SharedString::from(if next {
                 "F  •  Fullscreen"
             } else {
@@ -1169,13 +1204,55 @@ fn dispatch_shortcut(ui: &AppWindow, act: ShortcutAction) {
     }
 }
 
-fn sync_native_video_geometry(ui: &AppWindow, allow_new_visuals: bool) {
-    let is_fs = ui.window().is_fullscreen();
-    win32_frame::set_fullscreen_hint(is_fs);
-    if !ui.get_using_native_hwnd() {
+fn snapped_bar_metrics(sf: f32) -> (i32, i32, f32, f32, f32) {
+    let sf = sf.max(0.5);
+    let top_phys = (38.0 * sf).ceil() as i32;
+    let bot_phys = (54.0 * sf).ceil() as i32;
+    (
+        top_phys,
+        bot_phys,
+        top_phys as f32 / sf,
+        bot_phys as f32 / sf,
+        1.0 / sf,
+    )
+}
+
+fn sync_bar_heights(ui: &AppWindow) {
+    let sf = ui.window().scale_factor().max(0.5);
+    let bits = sf.to_bits();
+    if LAST_BAR_SCALE_BITS.load(AtomicOrdering::Acquire) == bits {
         return;
     }
+    LAST_BAR_SCALE_BITS.store(bits, AtomicOrdering::Release);
+    let (_, _, top_h, bot_h, hairline_h) = snapped_bar_metrics(sf);
+    ui.set_top_bar_h(top_h);
+    ui.set_bottom_bar_h(bot_h);
+    ui.set_hairline_h(hairline_h);
+}
+
+fn queue_coalesced_redraw(ui_weak: &slint::Weak<AppWindow>) {
+    if !CUTOUT_REDRAW_QUEUED.swap(true, AtomicOrdering::AcqRel) {
+        let ui_weak2 = ui_weak.clone();
+        if slint::invoke_from_event_loop(move || {
+            CUTOUT_REDRAW_QUEUED.store(false, AtomicOrdering::Release);
+            if let Some(ui) = ui_weak2.upgrade() {
+                ui.window().request_redraw();
+            }
+        })
+        .is_err()
+        {
+            CUTOUT_REDRAW_QUEUED.store(false, AtomicOrdering::Release);
+        }
+    }
+}
+
+fn snapshot_native_video_geometry(ui: &AppWindow) -> Option<win32_frame::VideoGeomSnapshot> {
+    if !ui.get_using_native_hwnd() {
+        return None;
+    }
+    let is_fs = ui.window().is_fullscreen();
     let sf = ui.window().scale_factor().max(0.5);
+    let (top_phys, bot_phys, top_bar_h, _, _) = snapped_bar_metrics(sf);
     let visible = ui.get_native_video_visible();
     let vx = ui.get_native_video_x();
     let vy = ui.get_native_video_y();
@@ -1188,58 +1265,79 @@ fn sync_native_video_geometry(ui: &AppWindow, allow_new_visuals: bool) {
     let ph = (vh * sf).round() as i32;
     let radius = (ui.get_native_video_radius() * sf).round() as i32;
 
-    let win_w = ui.window().size().width as f32 / sf;
-    let win_h = ui.window().size().height as f32 / sf;
+    let win_pw = ui.window().size().width as i32;
+    let win_ph = ui.window().size().height as i32;
+    let win_w = win_pw as f32 / sf;
+    let win_h = win_ph as f32 / sf;
     let modal_open = ui.get_active_modal() >= 0;
     let top_menu_open = ui.get_show_top_menu();
     let ctx_menu_open = ui.get_show_context_menu();
 
     let mut cutouts = Vec::new();
-    let mut push_rect = |lx: f32, ly: f32, lw: f32, lh: f32, lr: f32, tag: u8| {
-        cutouts.push((
+    let to_cutout = |lx: f32, ly: f32, lw: f32, lh: f32, lr: f32, tag: u8| {
+        (
             (lx * sf).floor() as i32,
             (ly * sf).floor() as i32,
             (lw * sf).ceil() as i32,
             (lh * sf).ceil() as i32,
             (lr * sf).round() as i32,
             tag,
-        ));
+        )
     };
 
     if top_menu_open {
         let mh = (win_h - 54.0).clamp(60.0, 346.0);
-        push_rect(42.0, 42.0, 288.0, mh, 10.0, 1);
+        cutouts.push(to_cutout(42.0, 42.0, 288.0, mh, 10.0, 1));
     }
     if ctx_menu_open {
-        let mh = (win_h - if ui.get_show_top_bar() { 56.0 } else { 24.0 }).clamp(60.0, 564.0);
-        push_rect(ui.get_context_menu_x(), ui.get_context_menu_y(), 256.0, mh, 10.0, 2);
+        let mh = (win_h - if ui.get_show_top_bar() { top_bar_h + 18.0 } else { 24.0 }).clamp(60.0, 564.0);
+        cutouts.push(to_cutout(ui.get_context_menu_x(), ui.get_context_menu_y(), 256.0, mh, 10.0, 2));
     }
     if is_fs && ui.get_in_player() && !ui.get_hide_ui() && !modal_open {
         if ui.get_show_top_bar() {
-            push_rect(0.0, 0.0, win_w, 38.0, 0.0, 3);
+            cutouts.push((0, 0, win_pw, top_phys, 0, 3));
         }
         if ui.get_show_bottom_bar() {
-            push_rect(vx, vy + vh - 54.0, vw, 54.0, 0.0, 4);
+            cutouts.push((px, py + ph - bot_phys, pw, bot_phys, 0, 4));
         }
     }
     if ui.get_in_player() && ui.get_show_resume_prompt() && !ui.get_hide_ui() && !modal_open {
-        let ry_off = if is_fs && ui.get_show_top_bar() { 50.0 } else { 16.0 };
+        let ry_off = if is_fs && ui.get_show_top_bar() { top_bar_h + 12.0 } else { 16.0 };
         let rw = ui.get_resume_pill_w();
-        push_rect(vx + (vw - rw) / 2.0, vy + ry_off, rw, 38.0, 9.0, 5);
+        cutouts.push(to_cutout(vx + (vw - rw) / 2.0, vy + ry_off, rw, 38.0, 9.0, 5));
     }
     if ui.get_in_player() && ui.get_hide_ui() && !modal_open {
         let sw = ui.get_show_ui_pill_w().max(120.0);
-        push_rect(vx + vw - sw - 16.0, vy + 16.0, sw, 30.0, 6.0, 8);
+        cutouts.push(to_cutout(vx + vw - sw - 16.0, vy + 16.0, sw, 30.0, 6.0, 8));
     }
     if !ui.get_toast_text().is_empty() && !modal_open {
         let tw = ui.get_toast_pill_w();
-        push_rect((win_w - tw) / 2.0, win_h - 98.0, tw, 32.0, 8.0, 6);
+        cutouts.push(to_cutout((win_w - tw) / 2.0, win_h - 98.0, tw, 32.0, 8.0, 6));
     }
     if ui.get_seek_hover_active() && !modal_open {
-        push_rect(ui.get_seek_hover_x(), ui.get_seek_hover_y(), 74.0, 26.0, 5.0, 7);
+        cutouts.push(to_cutout(ui.get_seek_hover_x(), ui.get_seek_hover_y(), 74.0, 26.0, 5.0, 7));
     }
 
-    win32_frame::sync_video_surface_phased(visible, px, py, pw, ph, radius, &cutouts, allow_new_visuals);
+    Some(win32_frame::VideoGeomSnapshot {
+        visible,
+        x: px,
+        y: py,
+        w: pw,
+        h: ph,
+        radius,
+        cutouts,
+    })
+}
+
+fn sync_native_video_geometry(ui: &AppWindow, allow_new_visuals: bool) {
+    win32_frame::set_fullscreen_hint(ui.window().is_fullscreen());
+    let Some(snap) = snapshot_native_video_geometry(ui) else {
+        return;
+    };
+    let exposed = win32_frame::sync_video_surface_phased(&snap, allow_new_visuals);
+    if exposed {
+        queue_coalesced_redraw(&ui.as_weak());
+    }
 }
 
 fn main() {
@@ -1297,6 +1395,9 @@ fn main() {
                     menu_open,
                     input_focused,
                 ) {
+                    if key_ev.repeat && shortcut_ignores_repeat(act) {
+                        return EventResult::PreventDefault;
+                    }
                     let ui_weak2 = ui.as_weak();
                     let _ = slint::invoke_from_event_loop(move || {
                         if let Some(ui) = ui_weak2.upgrade() {
@@ -1344,6 +1445,7 @@ fn main() {
             },
             move || {
                 if let Some(ui) = ui_weak_pre.upgrade() {
+                    sync_bar_heights(&ui);
                     sync_native_video_geometry(&ui, false);
                 }
             },
@@ -1351,21 +1453,54 @@ fn main() {
     }
 
     let _ = ui.show();
+    sync_bar_heights(&ui);
     {
         let ui_weak_render = ui.as_weak();
-        let _ = ui.window().set_rendering_notifier(move |state, _| {
-            if matches!(state, slint::RenderingState::AfterRendering) {
+        let frame_snapshot = Rc::new(RefCell::new(None::<win32_frame::VideoGeomSnapshot>));
+        let _ = ui.window().set_rendering_notifier(move |state, _| match state {
+            slint::RenderingState::BeforeRendering => {
                 HAS_RENDERING_NOTIFIER.store(true, AtomicOrdering::Release);
-                if !SYNC_PENDING.swap(true, AtomicOrdering::AcqRel) {
-                    let ui_weak2 = ui_weak_render.clone();
-                    let _ = slint::invoke_from_event_loop(move || {
-                        SYNC_PENDING.store(false, AtomicOrdering::Release);
-                        if let Some(ui) = ui_weak2.upgrade() {
-                            sync_native_video_geometry(&ui, true);
-                        }
-                    });
+                if let Some(ui) = ui_weak_render.upgrade() {
+                    *frame_snapshot.borrow_mut() = snapshot_native_video_geometry(&ui);
+                } else {
+                    *frame_snapshot.borrow_mut() = None;
                 }
             }
+            slint::RenderingState::AfterRendering => {
+                HAS_RENDERING_NOTIFIER.store(true, AtomicOrdering::Release);
+                let Some(snap) = frame_snapshot.borrow_mut().take() else {
+                    return;
+                };
+                match win32_frame::try_apply_cutouts_sync(&snap) {
+                    win32_frame::AfterRenderSyncResult::Applied { exposed_cutouts } => {
+                        if exposed_cutouts {
+                            queue_coalesced_redraw(&ui_weak_render);
+                        }
+                    }
+                    win32_frame::AfterRenderSyncResult::NeedsDeferredGeometry => {
+                        if let Ok(mut pending) = DEFERRED_SNAPSHOT.lock() {
+                            *pending = Some(snap);
+                        }
+                        if !SYNC_PENDING.swap(true, AtomicOrdering::AcqRel) {
+                            let ui_weak2 = ui_weak_render.clone();
+                            if slint::invoke_from_event_loop(move || {
+                                SYNC_PENDING.store(false, AtomicOrdering::Release);
+                                let next = DEFERRED_SNAPSHOT.lock().ok().and_then(|mut g| g.take());
+                                if let Some(snap) = next {
+                                    if win32_frame::apply_video_surface_snapshot(&snap) {
+                                        queue_coalesced_redraw(&ui_weak2);
+                                    }
+                                }
+                            })
+                            .is_err()
+                            {
+                                SYNC_PENDING.store(false, AtomicOrdering::Release);
+                            }
+                        }
+                    }
+                }
+            }
+            _ => {}
         });
     }
     {
@@ -1503,6 +1638,14 @@ fn main() {
         shortcut_matches(cat.as_str(), act.as_str(), key.as_str(), q.as_str())
     });
     ui.on_any_shortcut_matches(|skip_sec, q| any_shortcut_matches(skip_sec, q.as_str()));
+    {
+        let ui_weak = ui.as_weak();
+        ui.on_set_fullscreen(move |next| {
+            if let Some(ui) = ui_weak.upgrade() {
+                apply_fullscreen_state(&ui, next);
+            }
+        });
+    }
 
     // Open File(s)
     {
@@ -3096,6 +3239,7 @@ fn main() {
                     ui.set_has_frame(true);
                 }
             }
+            sync_bar_heights(&ui);
             let has_rn = HAS_RENDERING_NOTIFIER.load(AtomicOrdering::Acquire);
             if !has_rn {
                 sync_native_video_geometry(&ui, true);
@@ -3271,6 +3415,18 @@ mod tests {
             map_shortcut(None, Some(NamedKey::Escape), false, false, true, true, true),
             Some(ShortcutAction::Escape)
         );
+        // Toggle shortcuts ignore OS key auto-repeat; seek/volume/speed keep repeating
+        assert!(shortcut_ignores_repeat(ShortcutAction::ToggleFullscreen));
+        assert!(shortcut_ignores_repeat(ShortcutAction::TogglePlay));
+        assert!(shortcut_ignores_repeat(ShortcutAction::ToggleMute));
+        assert!(shortcut_ignores_repeat(ShortcutAction::ToggleHideUiCtrl));
+        assert!(shortcut_ignores_repeat(ShortcutAction::ToggleHideUiKey));
+        assert!(!shortcut_ignores_repeat(ShortcutAction::SeekBack10));
+        assert!(!shortcut_ignores_repeat(ShortcutAction::SeekFwd10));
+        assert!(!shortcut_ignores_repeat(ShortcutAction::VolUp));
+        assert!(!shortcut_ignores_repeat(ShortcutAction::VolDown));
+        assert!(!shortcut_ignores_repeat(ShortcutAction::SpeedDown));
+        assert!(!shortcut_ignores_repeat(ShortcutAction::SpeedUp));
     }
 
     #[test]
@@ -3335,5 +3491,27 @@ mod tests {
         assert!(shortcut_matches("Playback", "Seek backward 30s", "Left", "30s"));
         assert!(any_shortcut_matches(30, "30s"));
         assert!(!any_shortcut_matches(10, "nonexistent-hotkey"));
+    }
+
+    #[test]
+    fn snaps_bar_heights_to_physical_pixels() {
+        let (top1, bot1, th1, bh1, hl1) = snapped_bar_metrics(1.0);
+        assert_eq!((top1, bot1), (38, 54));
+        assert!((th1 - 38.0).abs() < 1e-5);
+        assert!((bh1 - 54.0).abs() < 1e-5);
+        assert!((hl1 - 1.0).abs() < 1e-5);
+
+        let (top125, bot125, th125, bh125, hl125) = snapped_bar_metrics(1.25);
+        assert_eq!((top125, bot125), (48, 68));
+        assert!((th125 * 1.25 - 48.0).abs() < 1e-4);
+        assert!((bh125 * 1.25 - 68.0).abs() < 1e-4);
+        assert!((hl125 * 1.25 - 1.0).abs() < 1e-4);
+        assert!(((th125 - hl125) * 1.25 - 47.0).abs() < 1e-4);
+
+        let (top150, bot150, th150, bh150, hl150) = snapped_bar_metrics(1.5);
+        assert_eq!((top150, bot150), (57, 81));
+        assert!((th150 * 1.5 - 57.0).abs() < 1e-4);
+        assert!((bh150 * 1.5 - 81.0).abs() < 1e-4);
+        assert!((hl150 * 1.5 - 1.0).abs() < 1e-4);
     }
 }
