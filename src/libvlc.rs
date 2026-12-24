@@ -581,6 +581,83 @@ impl VlcApi {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SubtitleStyle {
+    pub font: String,
+    pub text_color: String,
+    pub text_opacity: i32,
+    pub bold: bool,
+    pub outline_color: String,
+    pub outline_thickness: i32,
+    pub bg_color: String,
+    pub bg_opacity: i32,
+    pub shadow_opacity: i32,
+    pub text_scale: i32,
+    pub margin: i32,
+}
+
+impl Default for SubtitleStyle {
+    fn default() -> Self {
+        Self {
+            font: "Arial".to_string(),
+            text_color: "#FFFFFF".to_string(),
+            text_opacity: 100,
+            bold: false,
+            outline_color: "#000000".to_string(),
+            outline_thickness: 4,
+            bg_color: "#000000".to_string(),
+            bg_opacity: 0,
+            shadow_opacity: 50,
+            text_scale: 100,
+            margin: 0,
+        }
+    }
+}
+
+pub fn parse_hex_rgb(raw: &str) -> u32 {
+    let hex = raw.trim().trim_start_matches('#');
+    if hex.len() == 6 {
+        if let Ok(v) = u32::from_str_radix(hex, 16) {
+            return v & 0x00FF_FFFF;
+        }
+    }
+    0x00FF_FFFF
+}
+
+pub fn pct_to_u8(pct: i32) -> u8 {
+    ((pct.clamp(0, 100) as f32) * 2.55).round() as u8
+}
+
+impl SubtitleStyle {
+    pub fn to_instance_options(&self) -> Vec<String> {
+        let mut opts = Vec::with_capacity(12);
+        let font = self.font.trim();
+        if !font.is_empty() {
+            opts.push(format!("--freetype-font={font}"));
+        }
+        opts.push(format!("--freetype-color={}", parse_hex_rgb(&self.text_color)));
+        opts.push(format!("--freetype-opacity={}", pct_to_u8(self.text_opacity)));
+        opts.push(if self.bold {
+            "--freetype-bold".to_string()
+        } else {
+            "--no-freetype-bold".to_string()
+        });
+        let outline_thick = self.outline_thickness.clamp(0, 50);
+        opts.push(format!("--freetype-outline-color={}", parse_hex_rgb(&self.outline_color)));
+        opts.push(format!("--freetype-outline-thickness={outline_thick}"));
+        opts.push(format!(
+            "--freetype-outline-opacity={}",
+            if outline_thick == 0 { 0 } else { 255 }
+        ));
+        opts.push(format!("--freetype-background-color={}", parse_hex_rgb(&self.bg_color)));
+        opts.push(format!("--freetype-background-opacity={}", pct_to_u8(self.bg_opacity)));
+        opts.push(format!("--freetype-shadow-opacity={}", pct_to_u8(self.shadow_opacity)));
+        opts.push(format!("--sub-text-scale={}", self.text_scale.clamp(50, 250)));
+        opts.push(format!("--sub-margin={}", self.margin.clamp(0, 200)));
+        opts
+    }
+}
+
 pub struct VlcEngine {
     api: VlcApi,
     instance: *mut LibvlcInstance,
@@ -588,6 +665,8 @@ pub struct VlcEngine {
     eq: *mut LibvlcEqualizer,
     pub frame_hub: Arc<FrameHub>,
     pub using_hwnd: bool,
+    attached_hwnd: isize,
+    vmem_enabled: bool,
     pub version: String,
     pub dll_dir: Option<PathBuf>,
     pub hw_accel: bool,
@@ -596,39 +675,62 @@ pub struct VlcEngine {
     pub network_caching_ms: u32,
     pub sub_autodetect_fuzzy: u32,
     pub embedded_sub_format: bool,
+    pub sub_style: SubtitleStyle,
+    applied_sub_style: SubtitleStyle,
     active_recording: Option<PathBuf>,
 }
 
 unsafe impl Send for VlcEngine {}
 
+unsafe fn create_instance_and_player(
+    api: &VlcApi,
+    hw_accel: bool,
+    sub_style: &SubtitleStyle,
+) -> Result<(*mut LibvlcInstance, *mut LibvlcMediaPlayer), String> {
+    let mut args_c: Vec<CString> = vec![
+        CString::new("--no-video-title-show").unwrap(),
+        CString::new("--quiet").unwrap(),
+        CString::new("--video-filter=adjust").unwrap(),
+    ];
+    if !hw_accel {
+        args_c.push(CString::new("--avcodec-hw=none").unwrap());
+    }
+    for opt in sub_style.to_instance_options() {
+        if let Ok(c) = CString::new(opt) {
+            args_c.push(c);
+        }
+    }
+    let arg_ptrs: Vec<*const c_char> = args_c.iter().map(|s| s.as_ptr()).collect();
+    let instance = unsafe { (api.libvlc_new)(arg_ptrs.len() as c_int, arg_ptrs.as_ptr()) };
+    if instance.is_null() {
+        return Err("libvlc_new returned null (missing plugins directory?)".to_string());
+    }
+    let player = unsafe { (api.libvlc_media_player_new)(instance) };
+    if player.is_null() {
+        unsafe { (api.libvlc_release)(instance) };
+        return Err("libvlc_media_player_new returned null".to_string());
+    }
+    Ok((instance, player))
+}
+
 impl VlcEngine {
     #[cfg(test)]
     pub fn try_new() -> Result<Self, String> {
-        Self::try_new_with_hw(true)
+        Self::try_new_with_options(true, &SubtitleStyle::default())
     }
 
+    #[allow(dead_code)]
     pub fn try_new_with_hw(hw_accel: bool) -> Result<Self, String> {
+        Self::try_new_with_options(hw_accel, &SubtitleStyle::default())
+    }
+
+    pub fn try_new_with_options(
+        hw_accel: bool,
+        sub_style: &SubtitleStyle,
+    ) -> Result<Self, String> {
         unsafe {
             let (api, dll_dir) = VlcApi::load()?;
-            let mut args_c: Vec<CString> = vec![
-                CString::new("--no-video-title-show").unwrap(),
-                CString::new("--quiet").unwrap(),
-                CString::new("--video-filter=adjust").unwrap(),
-            ];
-            if !hw_accel {
-                args_c.push(CString::new("--avcodec-hw=none").unwrap());
-            }
-            let arg_ptrs: Vec<*const c_char> = args_c.iter().map(|s| s.as_ptr()).collect();
-            let instance = (api.libvlc_new)(arg_ptrs.len() as c_int, arg_ptrs.as_ptr());
-            if instance.is_null() {
-                return Err("libvlc_new returned null (missing plugins directory?)".to_string());
-            }
-
-            let player = (api.libvlc_media_player_new)(instance);
-            if player.is_null() {
-                (api.libvlc_release)(instance);
-                return Err("libvlc_media_player_new returned null".to_string());
-            }
+            let (instance, player) = create_instance_and_player(&api, hw_accel, sub_style)?;
 
             let frame_hub = Arc::new(FrameHub::new());
             let ver_ptr = (api.libvlc_get_version)();
@@ -649,6 +751,8 @@ impl VlcEngine {
                 eq: ptr::null_mut(),
                 frame_hub,
                 using_hwnd: false,
+                attached_hwnd: 0,
+                vmem_enabled: false,
                 version,
                 dll_dir,
                 hw_accel,
@@ -656,10 +760,72 @@ impl VlcEngine {
                 file_caching_ms: 300,
                 network_caching_ms: 1000,
                 sub_autodetect_fuzzy: 2,
-                embedded_sub_format: false,
+                embedded_sub_format: sub_style.bold,
+                sub_style: sub_style.clone(),
+                applied_sub_style: sub_style.clone(),
                 active_recording: None,
             })
         }
+    }
+
+    pub fn effective_sub_style(&self) -> SubtitleStyle {
+        let mut style = self.sub_style.clone();
+        style.bold = self.embedded_sub_format;
+        style
+    }
+
+    pub fn rebuild_instance_for_subtitle_style(
+        &mut self,
+        sub_style: SubtitleStyle,
+    ) -> Result<(), String> {
+        self.sub_style = sub_style.clone();
+        self.embedded_sub_format = sub_style.bold;
+        if self.applied_sub_style == sub_style {
+            return Ok(());
+        }
+        unsafe {
+            let (new_instance, new_player) =
+                create_instance_and_player(&self.api, self.hw_accel, &sub_style)?;
+            if self.attached_hwnd != 0 {
+                (self.api.libvlc_media_player_set_hwnd)(
+                    new_player,
+                    self.attached_hwnd as *mut c_void,
+                );
+                (self.api.libvlc_video_set_mouse_input)(new_player, 0);
+                (self.api.libvlc_video_set_key_input)(new_player, 0);
+            } else if self.vmem_enabled {
+                let hub_ptr = Arc::as_ptr(&self.frame_hub) as *mut c_void;
+                (self.api.libvlc_video_set_callbacks)(
+                    new_player,
+                    video_lock_cb,
+                    Some(video_unlock_cb),
+                    Some(video_display_cb),
+                    hub_ptr,
+                );
+                (self.api.libvlc_video_set_format_callbacks)(
+                    new_player,
+                    video_setup_cb,
+                    Some(video_cleanup_cb),
+                );
+            }
+
+            let old_eq = self.eq;
+            let old_player = self.player;
+            let old_instance = self.instance;
+            (self.api.libvlc_media_player_stop)(old_player);
+            if !old_eq.is_null() {
+                (self.api.libvlc_audio_equalizer_release)(old_eq);
+            }
+            (self.api.libvlc_media_player_release)(old_player);
+            (self.api.libvlc_release)(old_instance);
+
+            self.eq = ptr::null_mut();
+            self.instance = new_instance;
+            self.player = new_player;
+            self.applied_sub_style = sub_style;
+            self.active_recording = None;
+        }
+        Ok(())
     }
 
     pub fn attach_hwnd(&mut self, hwnd: isize) {
@@ -671,6 +837,7 @@ impl VlcEngine {
             (self.api.libvlc_video_set_mouse_input)(self.player, 0);
             (self.api.libvlc_video_set_key_input)(self.player, 0);
         }
+        self.attached_hwnd = hwnd;
         self.using_hwnd = true;
     }
 
@@ -694,6 +861,7 @@ impl VlcEngine {
                 Some(video_cleanup_cb),
             );
         }
+        self.vmem_enabled = true;
     }
 
     pub fn open_path(&mut self, path: &Path) -> Result<(String, String, i64), String> {
@@ -715,6 +883,10 @@ impl VlcEngine {
         record_to: Option<&Path>,
         start_ms: i64,
     ) -> Result<(String, String, i64), String> {
+        let desired_style = self.effective_sub_style();
+        if self.applied_sub_style != desired_style {
+            let _ = self.rebuild_instance_for_subtitle_style(desired_style);
+        }
         let s = path.to_string_lossy();
         let cstr = CString::new(s.as_ref()).map_err(|e| e.to_string())?;
         unsafe {
@@ -748,6 +920,10 @@ impl VlcEngine {
     }
 
     pub fn open_url_with_record(&mut self, url: &str, record_to: Option<&Path>) -> Result<(), String> {
+        let desired_style = self.effective_sub_style();
+        if self.applied_sub_style != desired_style {
+            let _ = self.rebuild_instance_for_subtitle_style(desired_style);
+        }
         let cstr = CString::new(url.trim()).map_err(|e| e.to_string())?;
         unsafe {
             let media = (self.api.libvlc_media_new_location)(self.instance, cstr.as_ptr());
@@ -812,14 +988,8 @@ impl VlcEngine {
                 }
             }
         }
-        let fmt_opt = if self.embedded_sub_format {
-            ":freetype-bold"
-        } else {
-            ":no-freetype-bold"
-        };
-        if let Ok(c) = CString::new(fmt_opt) {
-            unsafe { (self.api.libvlc_media_add_option)(media, c.as_ptr()) };
-        }
+        // Note: VLC 3.0.21 libfreetype reads subtitle style flags from libvlc_new instance args,
+        // not per-media options; `rebuild_instance_for_subtitle_style` handles updates cleanly.
         if let Some(dst) = record_to {
             let fwd = dst.to_string_lossy().replace('\\', "/").replace('"', "\\\"");
             let sout = format!(
@@ -1594,5 +1764,171 @@ mod tests {
         assert!(list_on.len() >= 2, "Expected auto-detected sidecar subtitle when fuzzy=4, got {list_on:?}");
         assert!(list_off.len() <= list_on.len());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn parses_hex_rgb_and_builds_subtitle_options() {
+        assert_eq!(parse_hex_rgb("#FFFFFF"), 0x00FF_FFFF);
+        assert_eq!(parse_hex_rgb("#f5e663"), 0x00F5_E663);
+        assert_eq!(parse_hex_rgb("000000"), 0x0000_0000);
+        assert_eq!(parse_hex_rgb("invalid"), 0x00FF_FFFF);
+        assert_eq!(pct_to_u8(0), 0);
+        assert_eq!(pct_to_u8(50), 128);
+        assert_eq!(pct_to_u8(100), 255);
+
+        let st = SubtitleStyle {
+            font: "Segoe UI".to_string(),
+            text_color: "#F5E663".to_string(),
+            text_opacity: 90,
+            bold: true,
+            outline_color: "#000000".to_string(),
+            outline_thickness: 0,
+            bg_color: "#0000FF".to_string(),
+            bg_opacity: 80,
+            shadow_opacity: 20,
+            text_scale: 125,
+            margin: 30,
+        };
+        let opts = st.to_instance_options();
+        assert!(opts.contains(&"--freetype-font=Segoe UI".to_string()));
+        assert!(opts.contains(&format!("--freetype-color={}", 0x00F5_E663u32)));
+        assert!(opts.contains(&"--freetype-opacity=230".to_string()));
+        assert!(opts.contains(&"--freetype-bold".to_string()));
+        assert!(opts.contains(&"--freetype-outline-thickness=0".to_string()));
+        assert!(opts.contains(&"--freetype-outline-opacity=0".to_string()));
+        assert!(opts.contains(&format!("--freetype-background-color={}", 0x0000_00FFu32)));
+        assert!(opts.contains(&"--freetype-background-opacity=204".to_string()));
+        assert!(opts.contains(&"--freetype-shadow-opacity=51".to_string()));
+        assert!(opts.contains(&"--sub-text-scale=125".to_string()));
+        assert!(opts.contains(&"--sub-margin=30".to_string()));
+    }
+
+    fn build_solid_i420_avi_sized(w: u32, h: u32, y: u8, u: u8, v: u8, fps: u32, nframes: u32) -> Vec<u8> {
+        let y_len = (w * h) as usize;
+        let uv_len = ((w / 2) * (h / 2)) as usize;
+        let frame_size = (y_len + uv_len * 2) as u32;
+        let mut frame = Vec::with_capacity(frame_size as usize);
+        frame.resize(y_len, y);
+        frame.resize(y_len + uv_len, u);
+        frame.resize(y_len + uv_len * 2, v);
+
+        let mut movi_payload = Vec::new();
+        let mut idx = Vec::new();
+        let mut off = 4u32;
+        for _ in 0..nframes {
+            movi_payload.extend_from_slice(b"00db");
+            movi_payload.extend_from_slice(&frame_size.to_le_bytes());
+            movi_payload.extend_from_slice(&frame);
+            idx.extend_from_slice(b"00db");
+            idx.extend_from_slice(&0x10u32.to_le_bytes());
+            idx.extend_from_slice(&off.to_le_bytes());
+            idx.extend_from_slice(&frame_size.to_le_bytes());
+            off += 8 + frame_size;
+        }
+        let mut avih = Vec::new();
+        for val in [1_000_000u32 / fps, w * fps * 3 / 2, 0, 0x10, nframes, 0, 1, frame_size, w, h, 0, 0, 0, 0] {
+            avih.extend_from_slice(&val.to_le_bytes());
+        }
+        let mut strh = Vec::new();
+        strh.extend_from_slice(b"vidsI420");
+        strh.extend_from_slice(&0u32.to_le_bytes());
+        strh.extend_from_slice(&0u16.to_le_bytes());
+        strh.extend_from_slice(&0u16.to_le_bytes());
+        for val in [0u32, 1, fps, 0, nframes, frame_size, 0, 0] {
+            strh.extend_from_slice(&val.to_le_bytes());
+        }
+        for val in [0i16, 0, w as i16, h as i16] {
+            strh.extend_from_slice(&val.to_le_bytes());
+        }
+        let mut strf = Vec::new();
+        for val in [40u32, w, h] { strf.extend_from_slice(&val.to_le_bytes()); }
+        strf.extend_from_slice(&1u16.to_le_bytes());
+        strf.extend_from_slice(&12u16.to_le_bytes());
+        strf.extend_from_slice(b"I420");
+        for val in [frame_size, 0, 0, 0, 0] { strf.extend_from_slice(&val.to_le_bytes()); }
+        let chunk = |cid: &[u8; 4], data: &[u8]| -> Vec<u8> {
+            let mut out = cid.to_vec();
+            out.extend_from_slice(&(data.len() as u32).to_le_bytes());
+            out.extend_from_slice(data);
+            out
+        };
+        let list = |lt: &[u8; 4], data: &[u8]| -> Vec<u8> {
+            let mut out = b"LIST".to_vec();
+            out.extend_from_slice(&((4 + data.len()) as u32).to_le_bytes());
+            out.extend_from_slice(lt);
+            out.extend_from_slice(data);
+            out
+        };
+        let mut strl_in = chunk(b"strh", &strh);
+        strl_in.extend_from_slice(&chunk(b"strf", &strf));
+        let mut hdrl_in = chunk(b"avih", &avih);
+        hdrl_in.extend_from_slice(&list(b"strl", &strl_in));
+        let hdrl = list(b"hdrl", &hdrl_in);
+        let movi = list(b"movi", &movi_payload);
+        let idx1 = chunk(b"idx1", &idx);
+        let mut avi = b"RIFF".to_vec();
+        avi.extend_from_slice(&((4 + hdrl.len() + movi.len() + idx1.len()) as u32).to_le_bytes());
+        avi.extend_from_slice(b"AVI ");
+        avi.extend_from_slice(&hdrl);
+        avi.extend_from_slice(&movi);
+        avi.extend_from_slice(&idx1);
+        avi
+    }
+
+    #[test]
+    fn subtitle_style_alters_rendered_pixels() {
+        let dir = std::env::temp_dir().join("vlc_sub_style_px_test");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let avi_path = dir.join("clip.avi");
+        let srt_path = dir.join("clip.srt");
+        std::fs::write(&avi_path, build_solid_i420_avi_sized(320, 180, 16, 128, 128, 10, 30)).unwrap();
+        std::fs::write(&srt_path, "1\n00:00:00,000 --> 00:00:03,000\nSUBTITLE TEST LINE\n").unwrap();
+
+        let mut engine = VlcEngine::try_new().unwrap();
+        engine.enable_vmem_fallback();
+        engine.sub_autodetect_fuzzy = 4;
+
+        let measure_blue = |eng: &mut VlcEngine| -> usize {
+            eng.open_path(&avi_path).unwrap();
+            let mut seq = 0u64;
+            let mut scratch = Vec::new();
+            let mut max_blue = 0usize;
+            let mut frames = 0usize;
+            for _ in 0..40 {
+                if eng.frame_hub.take_image(&mut seq, &mut scratch).is_some() {
+                    frames += 1;
+                    let blue = scratch
+                        .chunks_exact(4)
+                        .filter(|px| px[2] > 160 && px[0] < 80 && px[1] < 80)
+                        .count();
+                    max_blue = max_blue.max(blue);
+                    if frames >= 12 {
+                        break;
+                    }
+                }
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+            eng.stop();
+            max_blue
+        };
+
+        let blue_def = measure_blue(&mut engine);
+        engine
+            .rebuild_instance_for_subtitle_style(SubtitleStyle {
+                bg_color: "#0000FF".to_string(),
+                bg_opacity: 100,
+                text_color: "#F5E663".to_string(),
+                text_scale: 130,
+                margin: 20,
+                ..SubtitleStyle::default()
+            })
+            .expect("rebuild_instance_for_subtitle_style should succeed");
+        let blue_box = measure_blue(&mut engine);
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(
+            blue_box > blue_def + 500,
+            "Expected blue subtitle background box pixels after instance rebuild, def={blue_def} boxed={blue_box}"
+        );
     }
 }

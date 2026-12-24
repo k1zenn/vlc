@@ -4,7 +4,7 @@ mod libvlc;
 mod library;
 mod win32_frame;
 
-use libvlc::{FrameHub, PlaybackState, VlcEngine};
+use libvlc::{FrameHub, PlaybackState, SubtitleStyle, VlcEngine, parse_hex_rgb};
 use library::{
     AppState, BookmarkRecord, MediaEntry, PlaylistRecord, append_log, collect_media_from_roots,
     default_log_path, default_output_dir, default_videos_display, folder_matches_media_kind,
@@ -68,6 +68,212 @@ const ASPECT_MODES: &[&str] = &["Default", "16:9", "16:10", "4:3"];
 const NET_CACHE_MS: &[u32] = &[150, 300, 1000, 2000, 5000];
 const FILE_CACHE_MS: &[u32] = &[150, 300, 1000, 3000];
 
+const SUB_FONTS: &[&str] = &[
+    "Arial",
+    "Segoe UI",
+    "Calibri",
+    "Verdana",
+    "Tahoma",
+    "Consolas",
+    "Times New Roman",
+    "Georgia",
+    "Trebuchet MS",
+];
+
+fn slint_color_from_hex(raw: &str) -> slint::Color {
+    let rgb = parse_hex_rgb(raw);
+    slint::Color::from_rgb_u8(
+        ((rgb >> 16) & 0xFF) as u8,
+        ((rgb >> 8) & 0xFF) as u8,
+        (rgb & 0xFF) as u8,
+    )
+}
+
+fn sub_style_from_state(state: &AppState) -> SubtitleStyle {
+    SubtitleStyle {
+        font: state.sub_font.clone(),
+        text_color: state.sub_text_color.clone(),
+        text_opacity: state.sub_text_opacity.clamp(10, 100),
+        bold: state.embedded_sub_format,
+        outline_color: state.sub_outline_color.clone(),
+        outline_thickness: state.sub_outline_thickness.clamp(0, 10),
+        bg_color: state.sub_bg_color.clone(),
+        bg_opacity: state.sub_bg_opacity.clamp(0, 100),
+        shadow_opacity: state.sub_shadow_opacity.clamp(0, 100),
+        text_scale: state.sub_text_scale.clamp(50, 250),
+        margin: state.sub_margin.clamp(0, 150),
+    }
+}
+
+fn apply_sub_preset_to_state(state: &mut AppState, preset: &str) -> bool {
+    match preset {
+        "classic" | "reset" => {
+            state.sub_font = "Arial".to_string();
+            state.sub_text_color = "#FFFFFF".to_string();
+            state.sub_text_opacity = 100;
+            state.embedded_sub_format = false;
+            state.sub_outline_color = "#000000".to_string();
+            state.sub_outline_thickness = 4;
+            state.sub_bg_color = "#000000".to_string();
+            state.sub_bg_opacity = 0;
+            state.sub_shadow_opacity = 50;
+            state.sub_text_scale = 100;
+            state.sub_margin = 0;
+            true
+        }
+        "cinema" => {
+            state.sub_font = "Segoe UI".to_string();
+            state.sub_text_color = "#F5E663".to_string();
+            state.sub_text_opacity = 100;
+            state.embedded_sub_format = false;
+            state.sub_outline_color = "#000000".to_string();
+            state.sub_outline_thickness = 5;
+            state.sub_bg_color = "#000000".to_string();
+            state.sub_bg_opacity = 0;
+            state.sub_shadow_opacity = 65;
+            state.sub_text_scale = 110;
+            state.sub_margin = 24;
+            true
+        }
+        "boxed" => {
+            state.sub_font = "Segoe UI".to_string();
+            state.sub_text_color = "#FFFFFF".to_string();
+            state.sub_text_opacity = 100;
+            state.embedded_sub_format = false;
+            state.sub_outline_color = "#000000".to_string();
+            state.sub_outline_thickness = 0;
+            state.sub_bg_color = "#000000".to_string();
+            state.sub_bg_opacity = 75;
+            state.sub_shadow_opacity = 0;
+            state.sub_text_scale = 100;
+            state.sub_margin = 16;
+            true
+        }
+        "clean" => {
+            state.sub_font = "Segoe UI".to_string();
+            state.sub_text_color = "#FFFFFF".to_string();
+            state.sub_text_opacity = 95;
+            state.embedded_sub_format = false;
+            state.sub_outline_color = "#0C0C0C".to_string();
+            state.sub_outline_thickness = 2;
+            state.sub_bg_color = "#000000".to_string();
+            state.sub_bg_opacity = 0;
+            state.sub_shadow_opacity = 40;
+            state.sub_text_scale = 95;
+            state.sub_margin = 10;
+            true
+        }
+        _ => false,
+    }
+}
+
+fn sync_sub_style_ui(ui: &AppWindow, state: &AppState) {
+    ui.set_embedded_sub_format(state.embedded_sub_format);
+    ui.set_sub_font(SharedString::from(&state.sub_font));
+    ui.set_sub_text_color(SharedString::from(&state.sub_text_color));
+    ui.set_sub_text_color_val(slint_color_from_hex(&state.sub_text_color));
+    ui.set_sub_outline_color(SharedString::from(&state.sub_outline_color));
+    ui.set_sub_outline_color_val(slint_color_from_hex(&state.sub_outline_color));
+    ui.set_sub_bg_color(SharedString::from(&state.sub_bg_color));
+    ui.set_sub_bg_color_val(slint_color_from_hex(&state.sub_bg_color));
+    ui.set_sub_text_scale(state.sub_text_scale.clamp(50, 250));
+    ui.set_sub_text_opacity(state.sub_text_opacity.clamp(10, 100));
+    ui.set_sub_outline_thickness(state.sub_outline_thickness.clamp(0, 10));
+    ui.set_sub_bg_opacity(state.sub_bg_opacity.clamp(0, 100));
+    ui.set_sub_shadow_opacity(state.sub_shadow_opacity.clamp(0, 100));
+    ui.set_sub_margin(state.sub_margin.clamp(0, 150));
+}
+
+fn schedule_sub_style_reload(c: &mut Controller, immediate: bool) {
+    if let Some(ref mut vlc) = c.vlc {
+        vlc.embedded_sub_format = c.state.embedded_sub_format;
+        vlc.sub_style = sub_style_from_state(&c.state);
+    }
+    if !c.current_path.is_empty() {
+        let delay = if immediate { 40 } else { 240 };
+        c.sub_reload_at = Some(Instant::now() + Duration::from_millis(delay));
+    }
+}
+
+fn reload_media_for_subtitle_style(ui: &AppWindow, c: &mut Controller) {
+    if c.current_path.is_empty() {
+        return;
+    }
+    let Some(ref mut vlc) = c.vlc else { return };
+    let st = vlc.state();
+    if !matches!(st, PlaybackState::Playing | PlaybackState::Paused | PlaybackState::Buffering | PlaybackState::Opening) {
+        return;
+    }
+    if vlc.recording_path().is_some() {
+        show_toast(ui, c, "Subtitle style saved (applies after recording stops)");
+        return;
+    }
+
+    let time_ms = vlc.time_ms().max(0);
+    let was_paused = st == PlaybackState::Paused;
+    let (aud_id, _) = vlc.audio_tracks();
+    let (sub_id, _) = vlc.subtitle_tracks();
+    let rate = ui.get_playback_rate().clamp(0.25, 3.0);
+    let crop = ui.get_active_crop().to_string();
+    let aspect = ui.get_active_aspect().to_string();
+    let vol = (ui.get_volume() * 100.0).round() as i32;
+    let muted = ui.get_muted();
+    let aud_delay = c.state.audio_delay_ms;
+    let sub_delay = c.state.subtitle_delay_ms;
+    let auto_fuzzy = sub_autodetect_fuzzy_of(&c.state.sub_autodetect);
+    let emb_bold = c.state.embedded_sub_format;
+    let sub_style = sub_style_from_state(&c.state);
+    let path_str = c.current_path.clone();
+    let is_url = path_str.contains("://");
+    let manual_subs = c.manual_sub_files.clone();
+
+    let eq_enabled = c.state.eq_enabled;
+    let eq_preamp = c.state.eq_preamp;
+    let eq_bands = c.state.eq_bands;
+    let vid_adj_on = ui.get_video_adjust_enabled();
+    let vid_b = ui.get_vid_brightness();
+    let vid_c = ui.get_vid_contrast();
+    let vid_h = ui.get_vid_hue();
+    let vid_s = ui.get_vid_saturation();
+    let vid_g = ui.get_vid_gamma();
+
+    vlc.sub_autodetect_fuzzy = auto_fuzzy;
+    vlc.embedded_sub_format = emb_bold;
+    let _ = vlc.rebuild_instance_for_subtitle_style(sub_style);
+
+    let ok = if is_url {
+        vlc.open_url(&path_str).is_ok()
+    } else {
+        vlc.open_path_with_record(Path::new(&path_str), None, time_ms).is_ok()
+    };
+    if !ok {
+        return;
+    }
+    if eq_enabled {
+        vlc.apply_equalizer(true, eq_preamp, &eq_bands);
+    }
+    if vid_adj_on {
+        vlc.set_video_adjust(true, vid_b, vid_c, vid_h.round() as i32, vid_s, vid_g);
+    }
+    vlc.set_rate(rate);
+    vlc.set_crop(&crop);
+    vlc.set_aspect_ratio(&aspect);
+    vlc.set_volume(vol);
+    vlc.set_mute(muted);
+    vlc.set_audio_delay_ms(aud_delay);
+    vlc.set_subtitle_delay_ms(sub_delay);
+    for sub_path in &manual_subs {
+        let _ = vlc.add_subtitle_file(sub_path);
+    }
+    if was_paused {
+        vlc.pause();
+    }
+    c.tracks_synced_for.clear();
+    c.cached_aud_tracks.clear();
+    c.cached_sub_tracks.clear();
+    c.pending_track_restore = Some((aud_id, sub_id, Instant::now() + Duration::from_millis(250)));
+}
+
 const SETTINGS_CAT_KEYWORDS: &[&str] = &[
     "general global appearance language theme dark light system accent startup update dialog confirm diagnostics log developer mode",
     "interface osd shortcut miniplayer floating docked start view home player",
@@ -76,7 +282,7 @@ const SETTINGS_CAT_KEYWORDS: &[&str] = &[
     "playback speed rate resume repeat shuffle defaults",
     "video crop aspect ratio snapshot hardware decoding",
     "audio equalizer eq preset preamp hz khz tracks delay sound",
-    "subtitles sub autodetect matching osd font embedded delay",
+    "subtitles sub autodetect matching osd font size color outline background shadow margin preset style appearance bold embedded delay",
     "library media folders watched scan directory",
     "network stream cache caching latency hls rtsp http buffer clear",
     "performance hardware acceleration dxva gpu software caching file diagnostics engine",
@@ -332,6 +538,9 @@ struct Controller {
     track_override_until: Option<Instant>,
     cached_aud_tracks: Vec<(i32, String)>,
     cached_sub_tracks: Vec<(i32, String)>,
+    manual_sub_files: Vec<PathBuf>,
+    sub_reload_at: Option<Instant>,
+    pending_track_restore: Option<(i32, i32, Instant)>,
     toolbar_backup: Option<Vec<String>>,
     pending_confirm: Option<String>,
 }
@@ -339,12 +548,14 @@ struct Controller {
 impl Controller {
     fn new() -> Self {
         let state = AppState::load();
-        let mut vlc = VlcEngine::try_new_with_hw(state.hw_accel).ok();
+        let initial_sub_style = sub_style_from_state(&state);
+        let mut vlc = VlcEngine::try_new_with_options(state.hw_accel, &initial_sub_style).ok();
         if let Some(ref mut v) = vlc {
             v.network_caching_ms = state.network_caching_ms;
             v.file_caching_ms = state.file_caching_ms;
             v.sub_autodetect_fuzzy = sub_autodetect_fuzzy_of(&state.sub_autodetect);
             v.embedded_sub_format = state.embedded_sub_format;
+            v.sub_style = initial_sub_style;
         }
         let frame_hub = vlc.as_ref().map(|v| Arc::clone(&v.frame_hub));
         let eq_presets = vlc
@@ -382,6 +593,9 @@ impl Controller {
             track_override_until: None,
             cached_aud_tracks: Vec::new(),
             cached_sub_tracks: Vec::new(),
+            manual_sub_files: Vec::new(),
+            sub_reload_at: None,
+            pending_track_restore: None,
             toolbar_backup: None,
             pending_confirm: None,
         };
@@ -809,6 +1023,7 @@ fn play_entry(ui: &AppWindow, ctrl: &mut Controller, entry: &MediaEntry, update_
     let path_str = entry.path.clone();
     let auto_fuzzy = sub_autodetect_fuzzy_of(&ctrl.state.sub_autodetect);
     let emb_bold = ctrl.state.embedded_sub_format;
+    let sub_style = sub_style_from_state(&ctrl.state);
     let aud_delay = ctrl.state.audio_delay_ms;
     let sub_delay = ctrl.state.subtitle_delay_ms;
 
@@ -823,6 +1038,7 @@ fn play_entry(ui: &AppWindow, ctrl: &mut Controller, entry: &MediaEntry, update_
     if let Some(ref mut vlc) = ctrl.vlc {
         vlc.sub_autodetect_fuzzy = auto_fuzzy;
         vlc.embedded_sub_format = emb_bold;
+        vlc.sub_style = sub_style;
         if !vlc.using_hwnd {
             let vhwnd = win32_frame::ensure_video_hwnd(ui.window());
             if vhwnd != 0 {
@@ -844,6 +1060,9 @@ fn play_entry(ui: &AppWindow, ctrl: &mut Controller, entry: &MediaEntry, update_
                 ctrl.tracks_synced_for.clear();
                 ctrl.cached_aud_tracks.clear();
                 ctrl.cached_sub_tracks.clear();
+                ctrl.manual_sub_files.clear();
+                ctrl.sub_reload_at = None;
+                ctrl.pending_track_restore = None;
                 ctrl.track_override_until = None;
                 let folder = if is_url {
                     "Network".to_string()
@@ -1528,7 +1747,7 @@ fn main() {
         ui.set_save_log(c.state.save_log);
         ui.set_log_level(SharedString::from(&c.state.log_level));
         ui.set_show_shortcut_osd(c.state.show_shortcut_osd);
-        ui.set_embedded_sub_format(c.state.embedded_sub_format);
+        sync_sub_style_ui(&ui, &c.state);
         ui.set_sub_autodetect(SharedString::from(&c.state.sub_autodetect));
         ui.set_audio_delay_ms(c.state.audio_delay_ms.clamp(i32::MIN as i64, i32::MAX as i64) as i32);
         ui.set_sub_delay_ms(c.state.subtitle_delay_ms.clamp(i32::MIN as i64, i32::MAX as i64) as i32);
@@ -2614,6 +2833,9 @@ fn main() {
                 .map(|v| v.add_subtitle_file(&path))
                 .unwrap_or(false);
             if ok {
+                if !c.manual_sub_files.contains(&path) {
+                    c.manual_sub_files.push(path);
+                }
                 c.track_override_until = None;
                 c.cached_sub_tracks.clear();
                 show_toast(&ui, &mut c, "Subtitle track loaded");
@@ -2873,10 +3095,148 @@ fn main() {
         ui.on_set_embedded_sub_format(move |on| {
             let mut c = ctrl.borrow_mut();
             c.state.embedded_sub_format = on;
-            if let Some(ref mut vlc) = c.vlc {
-                vlc.embedded_sub_format = on;
-            }
             c.state.save();
+            schedule_sub_style_reload(&mut c, true);
+        });
+    }
+
+    {
+        let ui_weak = ui.as_weak();
+        let ctrl = Rc::clone(&ctrl);
+        ui.on_apply_sub_preset(move |preset| {
+            let Some(ui) = ui_weak.upgrade() else { return };
+            let mut c = ctrl.borrow_mut();
+            if apply_sub_preset_to_state(&mut c.state, preset.as_str()) {
+                c.state.save();
+                sync_sub_style_ui(&ui, &c.state);
+                schedule_sub_style_reload(&mut c, true);
+                let label = match preset.as_str() {
+                    "cinema" => "Cinema",
+                    "boxed" => "Boxed",
+                    "clean" => "Clean",
+                    "reset" => "Default",
+                    _ => "Classic",
+                };
+                show_toast(&ui, &mut c, &format!("Subtitle style: {label}"));
+            }
+        });
+    }
+
+    {
+        let ui_weak = ui.as_weak();
+        let ctrl = Rc::clone(&ctrl);
+        ui.on_step_sub_font(move |delta| {
+            let Some(ui) = ui_weak.upgrade() else { return };
+            let mut c = ctrl.borrow_mut();
+            let cur = SUB_FONTS
+                .iter()
+                .position(|&f| f.eq_ignore_ascii_case(&c.state.sub_font))
+                .unwrap_or(0) as i32;
+            let len = SUB_FONTS.len() as i32;
+            let next_idx = (cur + delta).rem_euclid(len) as usize;
+            c.state.sub_font = SUB_FONTS[next_idx].to_string();
+            c.state.save();
+            sync_sub_style_ui(&ui, &c.state);
+            schedule_sub_style_reload(&mut c, true);
+        });
+    }
+
+    {
+        let ui_weak = ui.as_weak();
+        let ctrl = Rc::clone(&ctrl);
+        ui.on_set_sub_text_color(move |hex| {
+            let Some(ui) = ui_weak.upgrade() else { return };
+            let mut c = ctrl.borrow_mut();
+            c.state.sub_text_color = hex.to_uppercase();
+            c.state.save();
+            sync_sub_style_ui(&ui, &c.state);
+            schedule_sub_style_reload(&mut c, true);
+        });
+    }
+
+    {
+        let ui_weak = ui.as_weak();
+        let ctrl = Rc::clone(&ctrl);
+        ui.on_set_sub_outline_color(move |hex| {
+            let Some(ui) = ui_weak.upgrade() else { return };
+            let mut c = ctrl.borrow_mut();
+            c.state.sub_outline_color = hex.to_uppercase();
+            c.state.save();
+            sync_sub_style_ui(&ui, &c.state);
+            schedule_sub_style_reload(&mut c, true);
+        });
+    }
+
+    {
+        let ui_weak = ui.as_weak();
+        let ctrl = Rc::clone(&ctrl);
+        ui.on_set_sub_bg_color(move |hex| {
+            let Some(ui) = ui_weak.upgrade() else { return };
+            let mut c = ctrl.borrow_mut();
+            c.state.sub_bg_color = hex.to_uppercase();
+            c.state.save();
+            sync_sub_style_ui(&ui, &c.state);
+            schedule_sub_style_reload(&mut c, true);
+        });
+    }
+
+    {
+        let ctrl = Rc::clone(&ctrl);
+        ui.on_set_sub_text_scale(move |s| {
+            let mut c = ctrl.borrow_mut();
+            c.state.sub_text_scale = s.clamp(50, 250);
+            c.state.save();
+            schedule_sub_style_reload(&mut c, false);
+        });
+    }
+
+    {
+        let ctrl = Rc::clone(&ctrl);
+        ui.on_set_sub_text_opacity(move |o| {
+            let mut c = ctrl.borrow_mut();
+            c.state.sub_text_opacity = o.clamp(10, 100);
+            c.state.save();
+            schedule_sub_style_reload(&mut c, false);
+        });
+    }
+
+    {
+        let ctrl = Rc::clone(&ctrl);
+        ui.on_set_sub_outline_thickness(move |t| {
+            let mut c = ctrl.borrow_mut();
+            c.state.sub_outline_thickness = t.clamp(0, 10);
+            c.state.save();
+            schedule_sub_style_reload(&mut c, false);
+        });
+    }
+
+    {
+        let ctrl = Rc::clone(&ctrl);
+        ui.on_set_sub_bg_opacity(move |o| {
+            let mut c = ctrl.borrow_mut();
+            c.state.sub_bg_opacity = o.clamp(0, 100);
+            c.state.save();
+            schedule_sub_style_reload(&mut c, false);
+        });
+    }
+
+    {
+        let ctrl = Rc::clone(&ctrl);
+        ui.on_set_sub_shadow_opacity(move |s| {
+            let mut c = ctrl.borrow_mut();
+            c.state.sub_shadow_opacity = s.clamp(0, 100);
+            c.state.save();
+            schedule_sub_style_reload(&mut c, false);
+        });
+    }
+
+    {
+        let ctrl = Rc::clone(&ctrl);
+        ui.on_set_sub_margin(move |m| {
+            let mut c = ctrl.borrow_mut();
+            c.state.sub_margin = m.clamp(0, 150);
+            c.state.save();
+            schedule_sub_style_reload(&mut c, false);
         });
     }
 
@@ -3246,6 +3606,30 @@ fn main() {
             } else if ui.get_native_video_visible() {
                 sync_native_video_geometry(&ui, false);
                 win32_frame::refresh_video_output_clip();
+            }
+
+            {
+                let mut c = ctrl.borrow_mut();
+                let now = Instant::now();
+                let due_reload = c.sub_reload_at.is_some_and(|at| now >= at);
+                if due_reload {
+                    c.sub_reload_at = None;
+                    reload_media_for_subtitle_style(&ui, &mut c);
+                }
+                let due_restore = c.pending_track_restore.is_some_and(|(_, _, at)| now >= at);
+                if due_restore {
+                    if let Some((aud_id, sub_id, _)) = c.pending_track_restore.take() {
+                        if let Some(ref vlc) = c.vlc {
+                            if aud_id > 0 {
+                                let _ = vlc.set_audio_track(aud_id);
+                            }
+                            if sub_id != -1 {
+                                let _ = vlc.set_subtitle_track(sub_id);
+                            }
+                        }
+                        sync_tracks_ui(&ui, &mut c);
+                    }
+                }
             }
 
             if tick_count % 12 == 0 {

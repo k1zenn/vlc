@@ -1,0 +1,406 @@
+import { Theme } from "theme.slint";
+import { IconGlyph } from "icons.slint";
+import { FigmaSlider } from "controls.slint";
+
+component ColorSwatchRow inherits VerticalLayout {
+    in property <string> label;
+    in property <string> selected-hex;
+    in property <[string]> swatches: [];
+    in property <[color]> swatch-colors: [];
+    callback pick(string);
+
+    spacing: 6px;
+    HorizontalLayout {
+        Text {
+            horizontal-stretch: 1;
+            text: root.label;
+            font-size: 12px;
+            color: Theme.fg-secondary;
+            vertical-alignment: center;
+        }
+        Rectangle {
+            width: 68px;
+            height: 22px;
+            border-radius: 4px;
+            background: Theme.bg-input;
+            border-width: 1px;
+            border-color: Theme.divider;
+            Text {
+                width: parent.width;
+                height: parent.height;
+                text: root.selected-hex;
+                font-size: 10.5px;
+                color: Theme.fg-primary;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+    }
+    HorizontalLayout {
+        spacing: 6px;
+        for col[idx] in root.swatch-colors : Rectangle {
+            property <string> hex: idx < root.swatches.length ? root.swatches[idx] : "#FFFFFF";
+            property <bool> active: root.selected-hex == hex;
+            horizontal-stretch: 1;
+            height: 22px;
+            border-radius: 5px;
+            background: col;
+            border-width: active ? 2px : 1px;
+            border-color: active ? Theme.accent : Theme.divider-bright;
+            TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.pick(hex); }
+            }
+        }
+    }
+}
+
+export component SubtitleStyleEditor inherits VerticalLayout {
+    in property <string> sub-font: "Arial";
+    in property <string> sub-text-color: "#FFFFFF";
+    in property <color> sub-text-color-val: #FFFFFF;
+    in property <string> sub-outline-color: "#000000";
+    in property <color> sub-outline-color-val: #000000;
+    in property <string> sub-bg-color: "#000000";
+    in property <color> sub-bg-color-val: #000000;
+    in-out property <int> sub-text-scale: 100;
+    in-out property <int> sub-text-opacity: 100;
+    in-out property <int> sub-outline-thickness: 4;
+    in-out property <int> sub-bg-opacity: 0;
+    in-out property <int> sub-shadow-opacity: 50;
+    in-out property <int> sub-margin: 0;
+    in property <bool> sub-bold: false;
+
+    callback apply-preset(string);
+    callback step-font(int);
+    callback set-text-color(string);
+    callback set-outline-color(string);
+    callback set-bg-color(string);
+    callback set-text-scale(int);
+    callback set-text-opacity(int);
+    callback set-outline-thickness(int);
+    callback set-bg-opacity(int);
+    callback set-shadow-opacity(int);
+    callback set-margin(int);
+
+    spacing: 12px;
+
+    // Live Cinema Preview Box
+    Rectangle {
+        height: 88px;
+        border-radius: 8px;
+        background: @linear-gradient(180deg, #1E2530 0%, #2C313A 48%, #101215 100%);
+        border-width: 1px;
+        border-color: Theme.divider-bright;
+        clip: true;
+
+        // Subtle frame horizon accent for realistic contrast preview
+        Rectangle {
+            x: 0px;
+            y: 34px;
+            width: parent.width;
+            height: 22px;
+            background: @linear-gradient(90deg, #27323F 0%, #4A5568 50%, #1F2937 100%);
+            opacity: 0.45;
+        }
+
+        // Subtitle preview badge positioned near bottom according to sub-margin
+        Rectangle {
+            property <float> scale-px: Math.clamp(root.sub-text-scale / 100.0, 0.5, 2.5);
+            property <length> pad-x: root.sub-bg-opacity > 0 ? 8px : 4px;
+            property <length> pad-y: root.sub-bg-opacity > 0 ? 3px : 1px;
+            width: Math.min(parent.width - 16px, preview-lbl.preferred-width + pad-x * 2);
+            height: preview-lbl.preferred-height + pad-y * 2;
+            x: (parent.width - self.width) / 2;
+            y: Math.clamp(
+                parent.height - self.height - 8px - (root.sub-margin / 150.0) * 34px,
+                6px,
+                parent.height - self.height - 4px
+            );
+            border-radius: 3px;
+            background: root.sub-bg-color-val.with-alpha(Math.clamp(root.sub-bg-opacity / 100.0, 0.0, 1.0));
+
+            // Shadow offset preview
+            if root.sub-shadow-opacity > 0 : Text {
+                x: (parent.width - self.width) / 2 + 1px;
+                y: (parent.height - self.height) / 2 + 1px;
+                text: "Subtitle preview";
+                font-family: root.sub-font;
+                font-size: Math.clamp(12px * scale-px, 9px, 22px);
+                font-weight: root.sub-bold ? 700 : 400;
+                color: #000000.with-alpha(Math.clamp(root.sub-shadow-opacity / 100.0, 0.0, 1.0) * Math.clamp(root.sub-text-opacity / 100.0, 0.1, 1.0));
+            }
+            // Outline preview (4-way thin offset when thickness > 0)
+            if root.sub-outline-thickness > 0 : Text {
+                x: (parent.width - self.width) / 2 - (root.sub-outline-thickness >= 6 ? 1.5px : 0.8px);
+                y: (parent.height - self.height) / 2;
+                text: "Subtitle preview";
+                font-family: root.sub-font;
+                font-size: Math.clamp(12px * scale-px, 9px, 22px);
+                font-weight: root.sub-bold ? 700 : 400;
+                color: root.sub-outline-color-val.with-alpha(Math.clamp(root.sub-text-opacity / 100.0, 0.1, 1.0));
+            }
+            if root.sub-outline-thickness > 0 : Text {
+                x: (parent.width - self.width) / 2 + (root.sub-outline-thickness >= 6 ? 1.5px : 0.8px);
+                y: (parent.height - self.height) / 2;
+                text: "Subtitle preview";
+                font-family: root.sub-font;
+                font-size: Math.clamp(12px * scale-px, 9px, 22px);
+                font-weight: root.sub-bold ? 700 : 400;
+                color: root.sub-outline-color-val.with-alpha(Math.clamp(root.sub-text-opacity / 100.0, 0.1, 1.0));
+            }
+            if root.sub-outline-thickness > 0 : Text {
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2 - (root.sub-outline-thickness >= 6 ? 1.5px : 0.8px);
+                text: "Subtitle preview";
+                font-family: root.sub-font;
+                font-size: Math.clamp(12px * scale-px, 9px, 22px);
+                font-weight: root.sub-bold ? 700 : 400;
+                color: root.sub-outline-color-val.with-alpha(Math.clamp(root.sub-text-opacity / 100.0, 0.1, 1.0));
+            }
+            if root.sub-outline-thickness > 0 : Text {
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2 + (root.sub-outline-thickness >= 6 ? 1.5px : 0.8px);
+                text: "Subtitle preview";
+                font-family: root.sub-font;
+                font-size: Math.clamp(12px * scale-px, 9px, 22px);
+                font-weight: root.sub-bold ? 700 : 400;
+                color: root.sub-outline-color-val.with-alpha(Math.clamp(root.sub-text-opacity / 100.0, 0.1, 1.0));
+            }
+            preview-lbl := Text {
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                text: "Subtitle preview";
+                font-family: root.sub-font;
+                font-size: Math.clamp(12px * scale-px, 9px, 22px);
+                font-weight: root.sub-bold ? 700 : 400;
+                color: root.sub-text-color-val.with-alpha(Math.clamp(root.sub-text-opacity / 100.0, 0.1, 1.0));
+            }
+        }
+    }
+
+    // Presets
+    HorizontalLayout {
+        spacing: 4px;
+        for preset in [
+            { id: "classic", lbl: "Classic" },
+            { id: "cinema", lbl: "Cinema" },
+            { id: "boxed", lbl: "Boxed" },
+            { id: "clean", lbl: "Clean" },
+            { id: "reset", lbl: "Reset" },
+        ] : Rectangle {
+            horizontal-stretch: 1;
+            height: 26px;
+            border-radius: 5px;
+            background: p-ta.has-hover ? Theme.bg-elevated : Theme.bg-panel;
+            border-width: 1px;
+            border-color: p-ta.has-hover ? Theme.divider-bright : Theme.divider;
+            Text {
+                width: parent.width;
+                height: parent.height;
+                text: preset.lbl;
+                font-size: 10.5px;
+                color: Theme.fg-primary;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+            p-ta := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.apply-preset(preset.id); }
+            }
+        }
+    }
+
+    // Font Selector
+    HorizontalLayout {
+        spacing: 6px;
+        Text {
+            horizontal-stretch: 1;
+            text: "Subtitle Font";
+            font-size: 12px;
+            color: Theme.fg-secondary;
+            vertical-alignment: center;
+        }
+        Rectangle {
+            width: 170px;
+            height: 28px;
+            border-radius: 6px;
+            background: Theme.bg-panel;
+            border-width: 1px;
+            border-color: Theme.divider;
+            HorizontalLayout {
+                padding-left: 2px;
+                padding-right: 2px;
+                Rectangle {
+                    width: 24px;
+                    height: 26px;
+                    IconGlyph {
+                        x: 5px;
+                        y: 6px;
+                        name: "chevron-left";
+                        size: 13px;
+                        color: fprev-ta.has-hover ? Theme.fg-primary : Theme.fg-muted;
+                    }
+                    fprev-ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.step-font(-1); }
+                    }
+                }
+                Text {
+                    horizontal-stretch: 1;
+                    text: root.sub-font;
+                    font-family: root.sub-font;
+                    font-size: 11.5px;
+                    color: Theme.fg-primary;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+                Rectangle {
+                    width: 24px;
+                    height: 26px;
+                    IconGlyph {
+                        x: 5px;
+                        y: 6px;
+                        name: "chevron-right";
+                        size: 13px;
+                        color: fnext-ta.has-hover ? Theme.fg-primary : Theme.fg-muted;
+                    }
+                    fnext-ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.step-font(1); }
+                    }
+                }
+            }
+        }
+    }
+
+    // Size (50% .. 250%)
+    VerticalLayout {
+        spacing: 4px;
+        HorizontalLayout {
+            Text { horizontal-stretch: 1; text: "Text Size"; font-size: 12px; color: Theme.fg-secondary; vertical-alignment: center; }
+            Text { text: root.sub-text-scale + "%"; font-size: 11px; color: Theme.fg-primary; vertical-alignment: center; }
+        }
+        FigmaSlider {
+            value: (root.sub-text-scale - 50.0) / 200.0;
+            changed(v) => {
+                let s = Math.round(50.0 + v * 200.0);
+                root.sub-text-scale = s;
+                root.set-text-scale(s);
+            }
+        }
+    }
+
+    // Text Opacity (10% .. 100%)
+    VerticalLayout {
+        spacing: 4px;
+        HorizontalLayout {
+            Text { horizontal-stretch: 1; text: "Text Opacity"; font-size: 12px; color: Theme.fg-secondary; vertical-alignment: center; }
+            Text { text: root.sub-text-opacity + "%"; font-size: 11px; color: Theme.fg-primary; vertical-alignment: center; }
+        }
+        FigmaSlider {
+            value: (root.sub-text-opacity - 10.0) / 90.0;
+            changed(v) => {
+                let o = Math.round(10.0 + v * 90.0);
+                root.sub-text-opacity = o;
+                root.set-text-opacity(o);
+            }
+        }
+    }
+
+    // Text Color
+    ColorSwatchRow {
+        label: "Text Color";
+        selected-hex: root.sub-text-color;
+        swatches: ["#FFFFFF", "#F5E663", "#B8B8B8", "#7FE0FF", "#90EE90", "#FF9F43"];
+        swatch-colors: [#FFFFFF, #F5E663, #B8B8B8, #7FE0FF, #90EE90, #FF9F43];
+        pick(h) => { root.set-text-color(h); }
+    }
+
+    // Outline Thickness (0 .. 10)
+    VerticalLayout {
+        spacing: 4px;
+        HorizontalLayout {
+            Text { horizontal-stretch: 1; text: "Outline Thickness"; font-size: 12px; color: Theme.fg-secondary; vertical-alignment: center; }
+            Text { text: root.sub-outline-thickness + " px"; font-size: 11px; color: Theme.fg-primary; vertical-alignment: center; }
+        }
+        FigmaSlider {
+            value: root.sub-outline-thickness / 10.0;
+            changed(v) => {
+                let t = Math.round(v * 10.0);
+                root.sub-outline-thickness = t;
+                root.set-outline-thickness(t);
+            }
+        }
+    }
+
+    // Outline Color
+    ColorSwatchRow {
+        label: "Outline Color";
+        selected-hex: root.sub-outline-color;
+        swatches: ["#000000", "#0C0C0C", "#1F2937", "#7F1D1D", "#1E3A8A", "#FFFFFF"];
+        swatch-colors: [#000000, #0C0C0C, #1F2937, #7F1D1D, #1E3A8A, #FFFFFF];
+        pick(h) => { root.set-outline-color(h); }
+    }
+
+    // Background Box Opacity (0% .. 100%)
+    VerticalLayout {
+        spacing: 4px;
+        HorizontalLayout {
+            Text { horizontal-stretch: 1; text: "Background Box Opacity"; font-size: 12px; color: Theme.fg-secondary; vertical-alignment: center; }
+            Text { text: root.sub-bg-opacity + "%"; font-size: 11px; color: Theme.fg-primary; vertical-alignment: center; }
+        }
+        FigmaSlider {
+            value: root.sub-bg-opacity / 100.0;
+            changed(v) => {
+                let o = Math.round(v * 100.0);
+                root.sub-bg-opacity = o;
+                root.set-bg-opacity(o);
+            }
+        }
+    }
+
+    // Background Box Color
+    ColorSwatchRow {
+        label: "Background Color";
+        selected-hex: root.sub-bg-color;
+        swatches: ["#000000", "#141414", "#1E293B", "#3B0764", "#7C2D12", "#FFFFFF"];
+        swatch-colors: [#000000, #141414, #1E293B, #3B0764, #7C2D12, #FFFFFF];
+        pick(h) => { root.set-bg-color(h); }
+    }
+
+    // Shadow Opacity (0% .. 100%)
+    VerticalLayout {
+        spacing: 4px;
+        HorizontalLayout {
+            Text { horizontal-stretch: 1; text: "Shadow Opacity"; font-size: 12px; color: Theme.fg-secondary; vertical-alignment: center; }
+            Text { text: root.sub-shadow-opacity + "%"; font-size: 11px; color: Theme.fg-primary; vertical-alignment: center; }
+        }
+        FigmaSlider {
+            value: root.sub-shadow-opacity / 100.0;
+            changed(v) => {
+                let s = Math.round(v * 100.0);
+                root.sub-shadow-opacity = s;
+                root.set-shadow-opacity(s);
+            }
+        }
+    }
+
+    // Vertical Position / Bottom Margin (0 .. 150 px)
+    VerticalLayout {
+        spacing: 4px;
+        HorizontalLayout {
+            Text { horizontal-stretch: 1; text: "Bottom Margin"; font-size: 12px; color: Theme.fg-secondary; vertical-alignment: center; }
+            Text { text: root.sub-margin + " px"; font-size: 11px; color: Theme.fg-primary; vertical-alignment: center; }
+        }
+        FigmaSlider {
+            value: root.sub-margin / 150.0;
+            changed(v) => {
+                let m = Math.round(v * 150.0);
+                root.sub-margin = m;
+                root.set-margin(m);
+            }
+        }
+    }
+}

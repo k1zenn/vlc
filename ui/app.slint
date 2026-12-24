@@ -149,6 +149,19 @@ export component AppWindow inherits Window {
     in-out property <int> current-sub-track: -1;
     in-out property <int> sub-delay-ms: 0;
     in-out property <bool> embedded-sub-format: false;
+    in-out property <string> sub-font: "Arial";
+    in-out property <string> sub-text-color: "#FFFFFF";
+    in-out property <color> sub-text-color-val: #FFFFFF;
+    in-out property <string> sub-outline-color: "#000000";
+    in-out property <color> sub-outline-color-val: #000000;
+    in-out property <string> sub-bg-color: "#000000";
+    in-out property <color> sub-bg-color-val: #000000;
+    in-out property <int> sub-text-scale: 100;
+    in-out property <int> sub-text-opacity: 100;
+    in-out property <int> sub-outline-thickness: 4;
+    in-out property <int> sub-bg-opacity: 0;
+    in-out property <int> sub-shadow-opacity: 50;
+    in-out property <int> sub-margin: 0;
     in-out property <string> active-crop: "Default";
     in-out property <string> active-aspect: "Default";
 
@@ -245,6 +258,17 @@ export component AppWindow inherits Window {
     callback load-subtitle-file();
     callback set-sub-delay(int);
     callback set-embedded-sub-format(bool);
+    callback apply-sub-preset(string);
+    callback step-sub-font(int);
+    callback set-sub-text-color(string);
+    callback set-sub-outline-color(string);
+    callback set-sub-bg-color(string);
+    callback set-sub-text-scale(int);
+    callback set-sub-text-opacity(int);
+    callback set-sub-outline-thickness(int);
+    callback set-sub-bg-opacity(int);
+    callback set-sub-shadow-opacity(int);
+    callback set-sub-margin(int);
     callback refresh-tracks();
     callback toggle-eq(bool);
     callback cycle-eq-preset();
@@ -764,6 +788,19 @@ export component AppWindow inherits Window {
                         current-sub-track <=> root.current-sub-track;
                         sub-delay-ms <=> root.sub-delay-ms;
                         embedded-sub-format <=> root.embedded-sub-format;
+                        sub-font: root.sub-font;
+                        sub-text-color: root.sub-text-color;
+                        sub-text-color-val: root.sub-text-color-val;
+                        sub-outline-color: root.sub-outline-color;
+                        sub-outline-color-val: root.sub-outline-color-val;
+                        sub-bg-color: root.sub-bg-color;
+                        sub-bg-color-val: root.sub-bg-color-val;
+                        sub-text-scale <=> root.sub-text-scale;
+                        sub-text-opacity <=> root.sub-text-opacity;
+                        sub-outline-thickness <=> root.sub-outline-thickness;
+                        sub-bg-opacity <=> root.sub-bg-opacity;
+                        sub-shadow-opacity <=> root.sub-shadow-opacity;
+                        sub-margin <=> root.sub-margin;
                         queue-items: root.queue-items;
                         bookmarks: root.bookmarks;
                         current-media-path: root.current-media-path;
@@ -789,6 +826,17 @@ export component AppWindow inherits Window {
                         load-subtitle-file => { root.load-subtitle-file(); }
                         set-sub-delay(ms) => { root.set-sub-delay(ms); }
                         set-embedded-sub-format(on) => { root.set-embedded-sub-format(on); }
+                        apply-sub-preset(p) => { root.apply-sub-preset(p); }
+                        step-sub-font(d) => { root.step-sub-font(d); }
+                        set-sub-text-color(h) => { root.set-sub-text-color(h); }
+                        set-sub-outline-color(h) => { root.set-sub-outline-color(h); }
+                        set-sub-bg-color(h) => { root.set-sub-bg-color(h); }
+                        set-sub-text-scale(s) => { root.set-sub-text-scale(s); }
+                        set-sub-text-opacity(o) => { root.set-sub-text-opacity(o); }
+                        set-sub-outline-thickness(t) => { root.set-sub-outline-thickness(t); }
+                        set-sub-bg-opacity(o) => { root.set-sub-bg-opacity(o); }
+                        set-sub-shadow-opacity(s) => { root.set-sub-shadow-opacity(s); }
+                        set-sub-margin(m) => { root.set-sub-margin(m); }
                         refresh-tracks => { root.refresh-tracks(); }
                         open-advanced-settings(cat) => { root.modal-return-modal = -1; root.settings-category = cat; root.active-modal = 0; }
                         play-queue-item(item) => { root.play-queue-item(item); }
@@ -948,6 +996,20 @@ export component AppWindow inherits Window {
                 log-level <=> root.log-level;
                 show-shortcut-osd <=> root.show-shortcut-osd;
                 sub-autodetect: root.sub-autodetect;
+                embedded-sub-format <=> root.embedded-sub-format;
+                sub-font: root.sub-font;
+                sub-text-color: root.sub-text-color;
+                sub-text-color-val: root.sub-text-color-val;
+                sub-outline-color: root.sub-outline-color;
+                sub-outline-color-val: root.sub-outline-color-val;
+                sub-bg-color: root.sub-bg-color;
+                sub-bg-color-val: root.sub-bg-color-val;
+                sub-text-scale <=> root.sub-text-scale;
+                sub-text-opacity <=> root.sub-text-opacity;
+                sub-outline-thickness <=> root.sub-outline-thickness;
+                sub-bg-opacity <=> root.sub-bg-opacity;
+                sub-shadow-opacity <=> root.sub-shadow-opacity;
+                sub-margin <=> root.sub-margin;
                 language <=> root.language;
                 media-folders: root.media-folders;
                 cat-visible: root.settings-cat-visible;
@@ -986,6 +1048,18 @@ export component AppWindow inherits Window {
                 cycle-log-level => { root.cycle-log-level(); }
                 check-updates => { root.check-updates(); }
                 cycle-sub-autodetect => { root.cycle-sub-autodetect(); }
+                set-embedded-sub-format(on) => { root.set-embedded-sub-format(on); }
+                apply-sub-preset(p) => { root.apply-sub-preset(p); }
+                step-sub-font(d) => { root.step-sub-font(d); }
+                set-sub-text-color(h) => { root.set-sub-text-color(h); }
+                set-sub-outline-color(h) => { root.set-sub-outline-color(h); }
+                set-sub-bg-color(h) => { root.set-sub-bg-color(h); }
+                set-sub-text-scale(s) => { root.set-sub-text-scale(s); }
+                set-sub-text-opacity(o) => { root.set-sub-text-opacity(o); }
+                set-sub-outline-thickness(t) => { root.set-sub-outline-thickness(t); }
+                set-sub-bg-opacity(o) => { root.set-sub-bg-opacity(o); }
+                set-sub-shadow-opacity(s) => { root.set-sub-shadow-opacity(s); }
+                set-sub-margin(m) => { root.set-sub-margin(m); }
                 cycle-wheel-step => { root.cycle-wheel-step(); }
                 cycle-skip-interval => { root.cycle-skip-interval(); }
                 cycle-default-rate => { root.cycle-default-rate(); }

@@ -2,6 +2,7 @@ import { Theme } from "theme.slint";
 import { Strings } from "i18n.slint";
 import { VlcConeIcon, IconGlyph } from "icons.slint";
 import { IconBtn, TogglePill, VerticalEqSlider, FigmaSlider } from "controls.slint";
+import { SubtitleStyleEditor } from "subtitles_editor.slint";
 import { ToolbarItemData, ShortcutItemData } from "types.slint";
 
 component SettingsSelectBtn inherits Rectangle {
@@ -242,6 +243,20 @@ export component SettingsModal inherits Rectangle {
     in-out property <bool> save-log: true;
     in-out property <bool> show-shortcut-osd: true;
     in-out property <string> sub-autodetect: "Contains movie name";
+    in-out property <bool> embedded-sub-format: false;
+    in property <string> sub-font: "Arial";
+    in property <string> sub-text-color: "#FFFFFF";
+    in property <color> sub-text-color-val: #FFFFFF;
+    in property <string> sub-outline-color: "#000000";
+    in property <color> sub-outline-color-val: #000000;
+    in property <string> sub-bg-color: "#000000";
+    in property <color> sub-bg-color-val: #000000;
+    in-out property <int> sub-text-scale: 100;
+    in-out property <int> sub-text-opacity: 100;
+    in-out property <int> sub-outline-thickness: 4;
+    in-out property <int> sub-bg-opacity: 0;
+    in-out property <int> sub-shadow-opacity: 50;
+    in-out property <int> sub-margin: 0;
     in-out property <string> log-path: "";
     in-out property <string> log-level: "Errors only";
     in-out property <string> language: "English";
@@ -283,6 +298,18 @@ export component SettingsModal inherits Rectangle {
     callback cycle-log-level();
     callback check-updates();
     callback cycle-sub-autodetect();
+    callback set-embedded-sub-format(bool);
+    callback apply-sub-preset(string);
+    callback step-sub-font(int);
+    callback set-sub-text-color(string);
+    callback set-sub-outline-color(string);
+    callback set-sub-bg-color(string);
+    callback set-sub-text-scale(int);
+    callback set-sub-text-opacity(int);
+    callback set-sub-outline-thickness(int);
+    callback set-sub-bg-opacity(int);
+    callback set-sub-shadow-opacity(int);
+    callback set-sub-margin(int);
     callback cycle-wheel-step();
     callback cycle-skip-interval();
     callback cycle-default-rate();
@@ -932,6 +959,44 @@ export component SettingsModal inherits Rectangle {
                                     clicked => { root.cycle-sub-autodetect(); }
                                 }
                             }
+                        }
+
+                        Rectangle { height: 1px; background: Theme.divider; }
+
+                        Text { text: "Subtitle Appearance"; font-size: 14px; font-weight: 600; color: Theme.fg-primary; }
+                        HorizontalLayout {
+                            Text { horizontal-stretch: 1; text: "Bold / Forced Subtitle Format"; font-size: 12.5px; color: Theme.fg-secondary; vertical-alignment: center; }
+                            TogglePill {
+                                checked <=> root.embedded-sub-format;
+                                toggled(on) => { root.set-embedded-sub-format(on); }
+                            }
+                        }
+                        SubtitleStyleEditor {
+                            sub-font: root.sub-font;
+                            sub-text-color: root.sub-text-color;
+                            sub-text-color-val: root.sub-text-color-val;
+                            sub-outline-color: root.sub-outline-color;
+                            sub-outline-color-val: root.sub-outline-color-val;
+                            sub-bg-color: root.sub-bg-color;
+                            sub-bg-color-val: root.sub-bg-color-val;
+                            sub-text-scale <=> root.sub-text-scale;
+                            sub-text-opacity <=> root.sub-text-opacity;
+                            sub-outline-thickness <=> root.sub-outline-thickness;
+                            sub-bg-opacity <=> root.sub-bg-opacity;
+                            sub-shadow-opacity <=> root.sub-shadow-opacity;
+                            sub-margin <=> root.sub-margin;
+                            sub-bold: root.embedded-sub-format;
+                            apply-preset(p) => { root.apply-sub-preset(p); }
+                            step-font(d) => { root.step-sub-font(d); }
+                            set-text-color(h) => { root.set-sub-text-color(h); }
+                            set-outline-color(h) => { root.set-sub-outline-color(h); }
+                            set-bg-color(h) => { root.set-sub-bg-color(h); }
+                            set-text-scale(s) => { root.set-sub-text-scale(s); }
+                            set-text-opacity(o) => { root.set-sub-text-opacity(o); }
+                            set-outline-thickness(t) => { root.set-sub-outline-thickness(t); }
+                            set-bg-opacity(o) => { root.set-sub-bg-opacity(o); }
+                            set-shadow-opacity(s) => { root.set-sub-shadow-opacity(s); }
+                            set-margin(m) => { root.set-sub-margin(m); }
                         }
 
                         Rectangle { height: 1px; background: Theme.divider; }
